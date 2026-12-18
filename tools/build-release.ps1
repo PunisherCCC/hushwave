@@ -44,6 +44,27 @@ $cargoToml = Get-Content (Join-Path $root 'Cargo.toml') -Raw
 if ($cargoToml -notmatch '(?m)^version\s*=\s*"(\d+\.\d+\.\d+)') { throw 'version not found in Cargo.toml' }
 $version = $Matches[1]
 
+# Rust writes the paths of its source files (the cargo registry, the user's
+# profile folder) into every program. Replace them with neutral names so the
+# user name of the build PC is not published in the downloads. One argument
+# per line, so folders with spaces are fine.
+$cargoHome = if ($env:CARGO_HOME) { $env:CARGO_HOME } else { Join-Path $env:USERPROFILE '.cargo' }
+$rustupHome = if ($env:RUSTUP_HOME) { $env:RUSTUP_HOME } else { Join-Path $env:USERPROFILE '.rustup' }
+$env:CARGO_ENCODED_RUSTFLAGS = @(
+    "--remap-path-prefix=$cargoHome=cargo",
+    "--remap-path-prefix=$rustupHome=rustup",
+    "--remap-path-prefix=$root=hushwave"
+) -join [char]0x1f
+
+# True if a file contains $Text, as ASCII or as UTF-16.
+function Test-FileContains([string]$Path, [string]$Text) {
+    $bytes = [IO.File]::ReadAllBytes($Path)
+    foreach ($encoding in [Text.Encoding]::GetEncoding(28591), [Text.Encoding]::Unicode) {
+        if ($encoding.GetString($bytes).IndexOf($Text, [StringComparison]::OrdinalIgnoreCase) -ge 0) { return $true }
+    }
+    $false
+}
+
 Push-Location $root
 try {
     Write-Host '==> app' -ForegroundColor Cyan
@@ -91,6 +112,15 @@ Keep this file: it tells Hushwave that this copy is portable.
 "@ | Set-Content (Join-Path $app 'portable.txt') -Encoding utf8
     $zip = Join-Path $portable "Hushwave-$version-portable.zip"
     Compress-Archive -Path $app -DestinationPath $zip -CompressionLevel Optimal
+
+    # ---- nothing of this PC may be inside ----
+    Write-Host '==> checking for build folders in the files' -ForegroundColor Cyan
+    $files = @(Get-ChildItem $app -Recurse -File) + @(Get-Item $setup) + @(Get-ChildItem (Join-Path $root 'driver\out\TestSigned') -Filter '*.sys' -ErrorAction SilentlyContinue)
+    foreach ($f in $files) {
+        foreach ($secret in $env:USERPROFILE, $root) {
+            if (Test-FileContains $f.FullName $secret) { throw "$($f.Name) contains '$secret': do not publish it" }
+        }
+    }
 }
 finally { Pop-Location }
 
