@@ -10,6 +10,7 @@ No AI model, no cloud, no account. Just fast, careful signal processing.
 ![Built with Rust](https://img.shields.io/badge/built%20with-Rust-b7410e)
 ![Classic DSP, no AI](https://img.shields.io/badge/engine-classic%20DSP%2C%20no%20AI-success)
 ![English and Persian](https://img.shields.io/badge/UI-English%20%7C%20%D9%81%D8%A7%D8%B1%D8%B3%DB%8C-informational)
+[![Special thanks: agentrouter.org](https://img.shields.io/badge/special%20thanks-agentrouter.org-blueviolet)](https://agentrouter.org)
 
 [**Download**](../../releases/latest) · [Features](#features) · [Use it in Discord, Zoom and Teams](#use-it-in-discord-zoom-teams-and-teamspeak) · [Build from source](#build-from-source) · [فارسی](#فارسی)
 
@@ -18,6 +19,9 @@ No AI model, no cloud, no account. Just fast, careful signal processing.
 </div>
 
 ---
+
+> **Special thanks to [agentrouter.org](https://agentrouter.org)** for giving us the AI access and the credits
+> that made this project possible. Without their support Hushwave would not exist. Thank you!
 
 Hushwave cleans your microphone before other people hear it: fans, air
 conditioners, keyboard clicks, mains hum, room echo and even the people talking
@@ -186,10 +190,11 @@ derived from Microsoft's Simple Audio Sample and keeps its
 you redistribute your own builds. `tools\third-party-notices.ps1` lists every
 dependency with its license.
 
-## Thanks
+## Special thanks
 
-This project was built with credits from **[agentrouter.org](https://agentrouter.org)**.
-Thank you for making it possible.
+**[agentrouter.org](https://agentrouter.org)** gave us the AI access and the credits to create this
+project. Hushwave was designed, written, tested and documented with that help. Thank you for believing in it and
+making it possible.
 
 ---
 
@@ -204,6 +209,8 @@ Thank you for making it possible.
 - **کلید بی‌صدا** برای همه برنامه‌ها، یا حالت «نگه‌دار و صحبت کن».
 - **تنظیم جدا برای هر برنامه**، مثلاً «حداکثر» در بازی و «متعادل» در زوم.
 - **راهنمای شروع** در سه قدم: میکروفون را انتخاب کنید، میکروفون مجازی را راه بیندازید و آن را در دیسکورد یا زوم انتخاب کنید.
+
+**سپاس ویژه** از [agentrouter.org](https://agentrouter.org) که با فراهم کردن دسترسی به هوش مصنوعی و اعتبار، ساخت این پروژه را ممکن کرد.
 
 برای استفاده در دیسکورد، زوم و تیمز ابتدا کابل مجازی رایگان [VB-CABLE](https://vb-audio.com/Cable/) را نصب کنید. برنامه خودش آن را پیدا می‌کند. فایل نصب را از [صفحه Releases](../../releases/latest) بگیرید.
 
