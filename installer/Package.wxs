@@ -1,0 +1,197 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Hushwave: one per-machine MSI with the app, the driver tool, the
+  "Hushwave Mic" driver package and the noise models.
+
+  Install:   quit a running Hushwave (upgrade), copy files, then
+             `hushwave-driver.exe install <INSTALLFOLDER>driver\hushwavemic.inf`
+             as LocalSystem (rolled back with `uninstall` if a later step fails).
+  Uninstall: quit Hushwave and remove its "start with Windows" entry, then
+             `hushwave-driver.exe uninstall` before the files go.
+  Upgrade:   the old product is removed first (driver kept: the uninstall step
+             is skipped while UPGRADINGPRODUCTCODE is set), then the new driver
+             is installed over it.
+
+  Users normally get this package inside Hushwave-Setup.exe (the `setup`
+  crate), which shows its own window and sets these properties:
+    HW_DRIVER=0    install the app without the driver (Windows would refuse a
+                   driver that Microsoft has not signed)
+    HW_DESKTOP=1   desktop shortcut
+    INSTALLFOLDER  target folder
+  The entry in Windows' list of apps is our own (ARPSYSTEMCOMPONENT hides the
+  MSI's), so that "Uninstall" opens Uninstall.exe with the same look.
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
+     xmlns:util="http://wixtoolset.org/schemas/v4/wxs/util">
+
+  <Package Name="Hushwave"
+           Manufacturer="Hushwave"
+           Version="$(var.ProductVersion)"
+           UpgradeCode="7C1E5B2A-4F0D-4B8E-9A63-2D51C0E8B4F7"
+           Scope="perMachine"
+           Compressed="yes"
+           InstallerVersion="500">
+
+    <SummaryInformation Description="Hushwave noise cancellation" />
+    <MajorUpgrade AllowSameVersionUpgrades="yes"
+                  DowngradeErrorMessage="A newer version of Hushwave is already installed." />
+    <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
+
+    <!-- Windows 10 version 2004 (build 19041) or later: the driver uses
+         ExAllocatePool2 / KMDF 1.31. MSI's own VersionNT/WindowsBuild are
+         frozen at Windows 8.1 values, so read the build number. -->
+    <Property Id="HW_WINBUILD">
+      <RegistrySearch Id="WinBuildSearch" Root="HKLM" Type="raw" Bitness="always64"
+                      Key="SOFTWARE\Microsoft\Windows NT\CurrentVersion" Name="CurrentBuildNumber" />
+    </Property>
+    <Launch Condition="Installed OR (HW_WINBUILD &gt;= 19041)"
+            Message="Hushwave needs Windows 10 version 2004 or later (64-bit)." />
+
+    <Icon Id="HushwaveIcon.exe" SourceFile="$(var.StageDir)\hushwave.ico" />
+    <Property Id="ARPPRODUCTICON" Value="HushwaveIcon.exe" />
+    <Property Id="ARPNOMODIFY" Value="1" />
+    <Property Id="ARPSYSTEMCOMPONENT" Value="1" />
+    <Property Id="HW_DRIVER" Value="1" Secure="yes" />
+    <Property Id="HW_DESKTOP" Secure="yes" />
+    <Property Id="ARPCOMMENTS" Value="Noise cancellation for your microphone" />
+
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="Hushwave">
+        <Directory Id="DriverFolder" Name="driver" />
+        <Directory Id="ModelsFolder" Name="models" />
+      </Directory>
+    </StandardDirectory>
+    <StandardDirectory Id="ProgramMenuFolder" />
+    <StandardDirectory Id="DesktopFolder" />
+
+    <Feature Id="Main" Title="Hushwave" Level="1" AllowAbsent="no">
+      <ComponentGroupRef Id="AppFiles" />
+      <ComponentGroupRef Id="DriverFiles" />
+      <ComponentGroupRef Id="ModelFiles" />
+    </Feature>
+
+    <!-- Quit a running Hushwave (and its crash watchdog) before files are
+         replaced or removed: hushwave.exe with the quit flag signals it and waits up to
+         15 s. Runs in the UI sequence too, where it is in the user's session
+         for sure; without a running app it returns at once. A missing exe
+         (first install) is ignored. -->
+    <CustomAction Id="QuitRunningApp" Directory="INSTALLFOLDER"
+                  ExeCommand="&quot;[INSTALLFOLDER]hushwave.exe&quot; --quit"
+                  Execute="immediate" Return="ignore" />
+    <CustomAction Id="QuitRunningAppUi" Directory="INSTALLFOLDER"
+                  ExeCommand="&quot;[INSTALLFOLDER]hushwave.exe&quot; --quit"
+                  Execute="immediate" Return="ignore" />
+    <!-- Uninstall: also remove the HKCU "start with Windows" entry. -->
+    <CustomAction Id="RemoveAutostart" Directory="INSTALLFOLDER"
+                  ExeCommand="&quot;[INSTALLFOLDER]hushwave.exe&quot; --uninstall"
+                  Execute="immediate" Return="ignore" />
+
+    <!-- Driver (LocalSystem, output goes to the MSI log). -->
+    <SetProperty Id="InstallDriver" Sequence="execute" Before="InstallDriver"
+                 Value="&quot;[#HushwaveDriverExe]&quot; install &quot;[DriverFolder]hushwavemic.inf&quot;" />
+    <CustomAction Id="InstallDriver" BinaryRef="Wix4UtilCA_X64" DllEntry="WixQuietExec"
+                  Execute="deferred" Impersonate="no" Return="check" />
+    <SetProperty Id="RollbackInstallDriver" Sequence="execute" Before="RollbackInstallDriver"
+                 Value="&quot;[#HushwaveDriverExe]&quot; uninstall" />
+    <CustomAction Id="RollbackInstallDriver" BinaryRef="Wix4UtilCA_X64" DllEntry="WixQuietExec"
+                  Execute="rollback" Impersonate="no" Return="ignore" />
+    <SetProperty Id="UninstallDriver" Sequence="execute" Before="UninstallDriver"
+                 Value="&quot;[#HushwaveDriverExe]&quot; uninstall" />
+    <CustomAction Id="UninstallDriver" BinaryRef="Wix4UtilCA_X64" DllEntry="WixQuietExec"
+                  Execute="deferred" Impersonate="no" Return="ignore" />
+
+    <InstallUISequence>
+      <Custom Action="QuitRunningAppUi" After="CostFinalize" Condition="Installed OR WIX_UPGRADE_DETECTED" />
+    </InstallUISequence>
+    <InstallExecuteSequence>
+      <Custom Action="QuitRunningApp" After="CostFinalize"
+              Condition="(Installed OR WIX_UPGRADE_DETECTED) AND NOT (REMOVE~=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE)" />
+      <Custom Action="RemoveAutostart" After="CostFinalize"
+              Condition="REMOVE~=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE" />
+      <Custom Action="UninstallDriver" Before="RemoveFiles"
+              Condition="REMOVE~=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE" />
+      <Custom Action="RollbackInstallDriver" After="InstallFiles"
+              Condition="NOT REMOVE~=&quot;ALL&quot; AND HW_DRIVER=1" />
+      <Custom Action="InstallDriver" After="RollbackInstallDriver"
+              Condition="NOT REMOVE~=&quot;ALL&quot; AND HW_DRIVER=1" />
+    </InstallExecuteSequence>
+
+    <!-- UI: welcome, ready, progress, finish (with "Launch Hushwave"). -->
+    <UIRef Id="HushwaveUI" />
+    <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOXTEXT" Value="Launch Hushwave" />
+    <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOX" Value="1" />
+    <Property Id="WixShellExecTarget" Value="[#HushwaveExe]" />
+    <CustomAction Id="LaunchApp" BinaryRef="Wix4UtilCA_X64" DllEntry="WixShellExec" Impersonate="yes" />
+  </Package>
+
+  <Fragment>
+    <ComponentGroup Id="AppFiles" Directory="INSTALLFOLDER">
+      <Component Id="HushwaveExe" Bitness="always64">
+        <File Id="HushwaveExe" Source="$(var.StageDir)\hushwave.exe" KeyPath="yes">
+          <Shortcut Id="StartMenuShortcut" Directory="ProgramMenuFolder" Name="Hushwave"
+                    Description="Noise cancellation for your microphone"
+                    WorkingDirectory="INSTALLFOLDER" Advertise="yes" Icon="HushwaveIcon.exe" />
+        </File>
+      </Component>
+      <Component Id="HushwaveDriverExe" Bitness="always64">
+        <File Id="HushwaveDriverExe" Source="$(var.StageDir)\hushwave-driver.exe" KeyPath="yes" />
+      </Component>
+      <Component Id="UninstallExe" Bitness="always64">
+        <File Id="UninstallExe" Name="Uninstall.exe" Source="$(var.StageDir)\hushwave-uninstall.exe" KeyPath="yes" />
+        <RegistryKey Root="HKLM" Key="SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Hushwave">
+          <RegistryValue Name="DisplayName" Type="string" Value="Hushwave" />
+          <RegistryValue Name="DisplayVersion" Type="string" Value="$(var.ProductVersion)" />
+          <RegistryValue Name="Publisher" Type="string" Value="Hushwave" />
+          <RegistryValue Name="DisplayIcon" Type="string" Value="[INSTALLFOLDER]hushwave.exe" />
+          <RegistryValue Name="InstallLocation" Type="string" Value="[INSTALLFOLDER]" />
+          <RegistryValue Name="UninstallString" Type="string" Value="&quot;[#UninstallExe]&quot;" />
+          <RegistryValue Name="QuietUninstallString" Type="string" Value="&quot;[#UninstallExe]&quot; --silent" />
+          <RegistryValue Name="EstimatedSize" Type="integer" Value="$(var.InstalledKB)" />
+          <RegistryValue Name="NoModify" Type="integer" Value="1" />
+          <RegistryValue Name="NoRepair" Type="integer" Value="1" />
+        </RegistryKey>
+      </Component>
+      <Component Id="DesktopShortcut" Directory="DesktopFolder" Guid="5D7C0D0B-3B0E-4C55-9B0B-0C4E6B3E52A7"
+                 Bitness="always64" Condition="HW_DESKTOP=1">
+        <Shortcut Id="DesktopShortcut" Name="Hushwave" Target="[INSTALLFOLDER]hushwave.exe"
+                  Description="Noise cancellation for your microphone" Icon="HushwaveIcon.exe"
+                  WorkingDirectory="INSTALLFOLDER" />
+        <RegistryValue Root="HKCU" Key="Software\Hushwave" Name="DesktopShortcut" Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+      <Component Id="Notices" Bitness="always64">
+        <File Id="Notices" Source="$(var.StageDir)\THIRD-PARTY-NOTICES.txt" KeyPath="yes" />
+      </Component>
+      <!-- Log and settings folders of the installing user are left alone on
+           uninstall; they are small and hold the user's settings. -->
+    </ComponentGroup>
+
+    <ComponentGroup Id="DriverFiles" Directory="DriverFolder">
+      <Component Id="DriverInf" Bitness="always64">
+        <File Id="DriverInf" Source="$(var.StageDir)\driver\hushwavemic.inf" KeyPath="yes" />
+      </Component>
+      <Component Id="DriverSys" Bitness="always64">
+        <File Id="DriverSys" Source="$(var.StageDir)\driver\hushwavemic.sys" KeyPath="yes" />
+      </Component>
+      <Component Id="DriverCat" Bitness="always64">
+        <File Id="DriverCat" Source="$(var.StageDir)\driver\hushwavemic.cat" KeyPath="yes" />
+      </Component>
+    </ComponentGroup>
+
+    <ComponentGroup Id="ModelFiles" Directory="ModelsFolder">
+      <?if $(var.HasFullModel) = 1 ?>
+      <Component Id="ModelFull" Bitness="always64">
+        <File Id="ModelFull" Source="$(var.StageDir)\models\hushnet.hwnn" KeyPath="yes" />
+      </Component>
+      <?endif?>
+      <?if $(var.HasLiteModel) = 1 ?>
+      <Component Id="ModelLite" Bitness="always64">
+        <File Id="ModelLite" Source="$(var.StageDir)\models\hushnet-lite.hwnn" KeyPath="yes" />
+      </Component>
+      <?endif?>
+      <!-- Keeps the folder (and the group) when no trained model ships yet. -->
+      <Component Id="ModelsFolderKeep" Guid="3B0E7A64-91C2-4D6B-8F15-6A2C9E40D7B1" Bitness="always64">
+        <CreateFolder />
+      </Component>
+    </ComponentGroup>
+  </Fragment>
+</Wix>

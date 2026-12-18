@@ -1,0 +1,1381 @@
+// Hushwave UI: main window and tray icon.
+//
+// 960 x 628 px, theme and controls in controls.slint. The wave across the
+// main page is an image drawn in Rust (src/visual.rs) from the live sound.
+// Every text stands here in English and Persian (`S.t`); Persian is mirrored.
+
+import { Palette } from "std-widgets.slint";
+import { Theme, S, Row, Icon, IconButton, Toggle, Card, Logo, SettingRow, TextButton, BigButton, Segment, Choice, Select, Field } from "controls.slint";
+
+export { S }
+
+export struct AppRule {
+    name: string,
+    // 0 light, 1 balanced, 2 max
+    strength: int,
+}
+
+// Small number with its unit and label.
+component Stat inherits VerticalLayout {
+    in property <string> value;
+    in property <string> unit;
+    in property <string> label;
+    in property <string> hint;
+    spacing: 1px;
+    accessible-role: text;
+    accessible-label: root.label + ": " + root.value + " " + root.unit;
+    accessible-description: root.hint;
+    HorizontalLayout {
+        alignment: S.fa ? start : end;
+        spacing: 3px;
+        Text {
+            text: root.value;
+            color: Theme.text;
+            font-family: Theme.display-font;
+            font-size: 23px;
+        }
+        VerticalLayout {
+            alignment: end;
+            padding-bottom: 3px;
+            Text {
+                text: root.unit;
+                color: Theme.accent-soft;
+                font-size: 13px;
+            }
+        }
+    }
+    Text {
+        text: root.label;
+        color: Theme.text2;
+        font-size: 13px;
+        horizontal-alignment: S.end;
+    }
+}
+
+// A switch with an icon.
+component Feature inherits Row {
+    in property <string> text;
+    in property <string> icon;
+    in-out property <bool> on;
+    callback toggled(bool);
+    spacing: 11px;
+    height: 40px;
+    Icon {
+        commands: root.icon;
+        color: root.on ? Theme.accent-soft : Theme.muted;
+    }
+    Text {
+        text: root.text;
+        color: Theme.text;
+        font-size: 14px;
+        horizontal-alignment: S.start;
+        horizontal-stretch: 1;
+    }
+    Toggle {
+        label: root.text;
+        checked <=> root.on;
+        toggled(v) => { root.toggled(v); }
+    }
+}
+
+component Heading inherits Text {
+    color: Theme.text;
+    font-size: 14px;
+    font-weight: 600;
+    horizontal-alignment: S.start;
+    vertical-alignment: center;
+}
+
+component Note inherits Text {
+    color: Theme.text2;
+    font-size: 13px;
+    wrap: word-wrap;
+    horizontal-alignment: S.start;
+}
+
+// Button with an icon and a word, for the header.
+component HeaderButton inherits Rectangle {
+    in property <string> text;
+    in property <string> icon;
+    in property <bool> alert;
+    callback clicked;
+    height: 34px;
+    width: content.preferred-width;
+    border-radius: 10px;
+    background: root.alert ? Theme.red : ta.has-hover ? Theme.hover : Theme.well;
+    animate background { duration: Theme.anim; }
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-action-default => { root.clicked(); }
+    content := HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 14px;
+        spacing: 8px;
+        VerticalLayout {
+            alignment: center;
+            Icon {
+                width: 16px;
+                height: 16px;
+                commands: root.icon;
+                color: root.alert ? Theme.on-accent : Theme.accent-soft;
+            }
+        }
+        Text {
+            text: root.text;
+            color: root.alert ? Theme.on-accent : Theme.text;
+            font-size: 13px;
+            font-weight: root.alert ? 600 : 400;
+            vertical-alignment: center;
+        }
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+// Entry in the list of settings pages.
+component Tab inherits Rectangle {
+    in property <string> text;
+    in property <string> icon;
+    in property <bool> selected;
+    callback clicked;
+    height: 42px;
+    border-radius: 11px;
+    background: root.selected ? Theme.well : ta.has-hover ? Theme.card : transparent;
+    animate background { duration: Theme.anim; }
+    accessible-role: tab;
+    accessible-label: root.text;
+    accessible-action-default => { root.clicked(); }
+    Icon {
+        x: S.at(14px, self.width, root.width);
+        commands: root.icon;
+        color: root.selected ? Theme.accent : Theme.text2;
+    }
+    Text {
+        x: S.at(44px, self.width, root.width);
+        width: root.width - 54px;
+        text: root.text;
+        color: root.selected ? Theme.text : Theme.text2;
+        font-size: 14px;
+        font-weight: root.selected ? 600 : 400;
+        horizontal-alignment: S.start;
+        vertical-alignment: center;
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+// "Before" or "After" in the microphone test.
+component PlayButton inherits Rectangle {
+    in property <string> text;
+    in property <string> hint;
+    in property <bool> playing;
+    // 0..1 while playing.
+    in property <float> progress;
+    callback clicked;
+    horizontal-stretch: 1;
+    height: 72px;
+    border-radius: 14px;
+    clip: true;
+    background: ta.has-hover ? Theme.hover : Theme.well;
+    animate background { duration: Theme.anim; }
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-action-default => { root.clicked(); }
+    if root.playing: Rectangle {
+        x: 0px;
+        width: parent.width * root.progress;
+        background: Theme.accent.with-alpha(0.35);
+    }
+    Rectangle {
+        x: 16px;
+        width: 38px;
+        height: 38px;
+        border-radius: 19px;
+        background: Theme.accent;
+        Path {
+            width: 15px;
+            height: 15px;
+            viewbox-width: 24;
+            viewbox-height: 24;
+            commands: root.playing
+                ? "M 5 3 L 10 3 L 10 21 L 5 21 Z M 14 3 L 19 3 L 19 21 L 14 21 Z"
+                : "M 6 2 L 22 12 L 6 22 Z";
+            fill: Theme.on-accent;
+        }
+    }
+    VerticalLayout {
+        x: 66px;
+        width: parent.width - 80px;
+        alignment: center;
+        spacing: 1px;
+        Text {
+            text: root.text;
+            color: Theme.text;
+            font-size: 15px;
+            font-weight: 600;
+            horizontal-alignment: S.start;
+        }
+        Text {
+            text: root.hint;
+            color: Theme.text2;
+            font-size: 12px;
+            horizontal-alignment: S.start;
+            overflow: elide;
+        }
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component MainWindow inherits Window {
+    // ---- state, set from Rust ----
+    in property <image> app-icon;
+    in-out property <bool> active: true;
+    in-out property <bool> mic-on: true;
+    in-out property <int> strength: 1;
+    // "Max while Discord is in front", if a rule applies.
+    in property <string> strength-note;
+    in-out property <bool> echo-removal: true;
+    // Remove other people's voices.
+    in-out property <bool> background-voices: false;
+    in-out property <bool> auto-volume: true;
+    in property <bool> muted;
+    // The mute key has to be held to talk.
+    in property <bool> hold-to-talk;
+    in property <[string]> devices;
+    in-out property <int> device-index;
+    in property <[string]> outputs;
+    in-out property <int> output-index;
+    // No Hushwave Mic and no virtual cable: offer one.
+    in property <bool> needs-cable;
+    // The cable's microphone is not called "Hushwave Mic" yet.
+    in property <bool> can-rename;
+    // The microphone to choose in other apps.
+    in property <string> mic-name;
+    in property <string> noise-db: "–";
+    in property <string> latency-ms: "–";
+    in property <string> cpu-percent: "–";
+    in property <string> ram-mb: "–";
+    // The wave, `wave-height` tall, at `wave-top`.
+    in property <image> wave;
+    out property <length> wave-top: 148px;
+    out property <length> wave-height: 296px;
+    in property <string> status-text;
+    // 0 ok (green), 1 idle (gray), 2 warning (amber), 3 error (red)
+    in property <int> status-level: 1;
+    in-out property <bool> show-stats: true;
+    // 0 = main, 1 = settings, 2 = first-start guide
+    in-out property <int> page: 0;
+    // microphone test
+    in-out property <bool> testing;
+    // 0 = start, 1 = recording, 2 = ready to play
+    in property <int> test-state;
+    in property <float> test-progress;
+    in property <string> test-time;
+    // 0 = nothing, 1 = before, 2 = after
+    in property <int> playing;
+    in property <float> play-progress;
+    in-out property <bool> listening;
+    // guide
+    in-out property <int> step: 0;
+    in property <float> mic-level;
+    // settings
+    in-out property <int> tab: 0;
+    in-out property <int> tone: 0;
+    in-out property <int> language: 0;
+    in-out property <bool> start-with-windows: true;
+    in-out property <bool> start-minimized;
+    in-out property <bool> auto-reconnect: true;
+    in-out property <bool> show-sign: true;
+    in-out property <string> hotkey-text: "Ctrl+Alt+H";
+    in property <string> hotkey-message;
+    in property <bool> hotkey-error;
+    in-out property <string> mute-key-text: "Ctrl+Alt+K";
+    in property <string> mute-key-message;
+    in property <bool> mute-key-error;
+    in-out property <int> mute-mode: 0;
+    in property <[string]> running-apps;
+    in-out property <int> running-app: 0;
+    in property <[AppRule]> rules;
+    in property <string> suppressor-text;
+    // A neural model is running.
+    in property <bool> neural;
+    in property <string> config-path;
+    in property <string> log-path;
+    in property <string> version;
+
+    // ---- events, handled in Rust ----
+    callback toggle-active();
+    callback toggle-mute();
+    callback set-mic(bool);
+    callback set-strength(int);
+    callback set-echo-removal(bool);
+    callback set-background-voices(bool);
+    callback set-auto-volume(bool);
+    callback pick-device(int);
+    callback pick-output(int);
+    callback get-cable();
+    callback rename-cable();
+    callback close-to-tray();
+    callback start-drag();
+    callback open-test();
+    callback close-test();
+    callback record();
+    callback stop-recording();
+    callback play(int);
+    callback set-listening(bool);
+    callback open-guide();
+    callback close-guide();
+    callback set-tone(int);
+    callback set-language(int);
+    callback stats-toggled(bool);
+    callback set-start-with-windows(bool);
+    callback set-start-minimized(bool);
+    callback set-auto-reconnect(bool);
+    callback set-show-sign(bool);
+    callback apply-hotkey(string);
+    callback apply-mute-key(string);
+    callback set-mute-mode(int);
+    callback refresh-apps();
+    callback add-rule(int);
+    callback remove-rule(int);
+    callback set-rule(int, int);
+    callback recheck-model();
+    callback open-logs();
+
+    title: "Hushwave";
+    icon: root.app-icon;
+    no-frame: true;
+    width: 960px;
+    height: 628px;
+    background: Theme.window;
+    default-font-size: 14px;
+    init => {
+        Palette.color-scheme = ColorScheme.dark;
+    }
+
+    // ================= main page =================
+    if root.page == 0: main := Rectangle {
+        Image {
+            y: root.wave-top;
+            width: 100%;
+            height: root.wave-height;
+            source: root.wave;
+            image-fit: fill;
+        }
+
+        // ---- power button, on the dial of the wave ----
+        Rectangle {
+            x: (parent.width - self.width) / 2;
+            y: root.wave-top + 143px - self.height / 2;
+            width: 124px;
+            height: 124px;
+            border-radius: 62px;
+            background: power.pressed ? #FF6D3340 : power.has-hover ? #FF6D3320 : transparent;
+            animate background { duration: Theme.anim; }
+            accessible-role: switch;
+            accessible-label: S.t("Noise cancellation", "حذف نویز");
+            accessible-checkable: true;
+            accessible-checked: root.active;
+            accessible-action-default => { root.toggle-active(); }
+            Path {
+                width: 52px;
+                height: 52px;
+                viewbox-width: 24;
+                viewbox-height: 24;
+                commands: "M 12 3.5 L 12 11.5 M 7.4 6.2 A 7.5 7.5 0 1 0 16.6 6.2";
+                stroke: root.active ? #FFD8C4 : Theme.text2;
+                stroke-width: 3.6px;
+                stroke-line-cap: round;
+                fill: transparent;
+            }
+            power := TouchArea {
+                mouse-cursor: pointer;
+                clicked => { root.toggle-active(); }
+            }
+        }
+
+        // ---- numbers ----
+        if root.show-stats: big := VerticalLayout {
+            x: S.at(30px, self.width, main.width);
+            y: 64px;
+            height: self.preferred-height;
+            width: self.preferred-width;
+            accessible-role: text;
+            accessible-label: S.t("Noise removed", "نویز حذف‌شده") + ": " + root.noise-db + " dB";
+            HorizontalLayout {
+                alignment: S.fa ? end : start;
+                spacing: 7px;
+                Text {
+                    text: root.noise-db;
+                    color: Theme.text;
+                    font-family: Theme.display-font;
+                    font-size: 62px;
+                    font-weight: 300;
+                    letter-spacing: S.fa ? 0px : -2px;
+                }
+                VerticalLayout {
+                    alignment: end;
+                    padding-bottom: 10px;
+                    Text {
+                        text: "dB";
+                        color: Theme.accent-soft;
+                        font-size: 21px;
+                    }
+                }
+            }
+            Text {
+                text: S.t("Noise removed", "نویز حذف‌شده");
+                color: Theme.text2;
+                font-size: 13px;
+                horizontal-alignment: S.start;
+            }
+        }
+        if root.show-stats: Row {
+            x: S.at(main.width - self.width - 30px, self.width, main.width);
+            y: 80px;
+            width: self.preferred-width;
+            height: self.preferred-height;
+            alignment: start;
+            spacing: 30px;
+            Stat {
+                value: root.latency-ms;
+                unit: "ms";
+                label: S.t("Latency", "تأخیر");
+                hint: S.t("Delay added by Hushwave.", "تأخیری که هاش‌ویو اضافه می‌کند.");
+            }
+            Stat {
+                value: root.cpu-percent;
+                unit: "%";
+                label: S.t("CPU", "پردازنده");
+                hint: S.t("Share of the whole processor used by Hushwave.", "سهم هاش‌ویو از کل پردازنده.");
+            }
+            Stat {
+                value: root.ram-mb;
+                unit: "MB";
+                label: S.t("RAM", "حافظه");
+                hint: S.t("Memory used by Hushwave.", "حافظه‌ای که هاش‌ویو مصرف می‌کند.");
+            }
+        }
+
+        // ---- controls ----
+        dock := Card {
+            x: 20px;
+            y: parent.height - self.height - 20px;
+            width: parent.width - 40px;
+            height: 160px;
+            VerticalLayout {
+                x: S.at(0px, self.width, dock.width);
+                width: 320px;
+                padding: 22px;
+                padding-top: 18px;
+                padding-bottom: 14px;
+                spacing: 12px;
+                Row {
+                    height: 24px;
+                    Heading {
+                        text: S.t("Microphone", "میکروفون");
+                        horizontal-stretch: 1;
+                    }
+                    Toggle {
+                        label: S.t("Microphone", "میکروفون");
+                        checked <=> root.mic-on;
+                        toggled(v) => { root.set-mic(v); }
+                    }
+                }
+                Select {
+                    label: S.t("Microphone", "میکروفون");
+                    upwards: true;
+                    model: root.devices;
+                    current-index <=> root.device-index;
+                    enabled: root.mic-on;
+                    selected(i) => { root.pick-device(i); }
+                }
+                Rectangle {
+                    height: 38px;
+                    Rectangle {
+                        x: S.at(0px, self.width, parent.width);
+                        y: 6px;
+                        width: 8px;
+                        height: 8px;
+                        border-radius: 4px;
+                        background: root.status-level == 0 ? Theme.good
+                            : root.status-level == 2 ? Theme.amber
+                            : root.status-level == 3 ? Theme.red
+                            : Theme.muted;
+                        animate background { duration: Theme.anim; }
+                    }
+                    Note {
+                        x: S.at(17px, self.width, parent.width);
+                        y: 0px;
+                        width: parent.width - 17px;
+                        height: 38px;
+                        text: root.status-text;
+                        overflow: elide;
+                    }
+                }
+            }
+            Rectangle {
+                x: 320px;
+                y: 18px;
+                width: 1px;
+                height: parent.height - 36px;
+                background: Theme.line;
+            }
+            VerticalLayout {
+                x: 321px;
+                width: 278px;
+                padding: 22px;
+                padding-top: 18px;
+                padding-bottom: 14px;
+                spacing: 12px;
+                Heading {
+                    height: 24px;
+                    text: S.t("Noise reduction", "کاهش نویز");
+                }
+                Choice {
+                    options: [S.t("Light", "ملایم"), S.t("Balanced", "متعادل"), S.t("Max", "حداکثر")];
+                    current <=> root.strength;
+                    selected(i) => { root.set-strength(i); }
+                }
+                Note {
+                    height: 38px;
+                    text: root.strength-note != "" ? root.strength-note
+                        : root.strength == 0 ? S.t("Removes steady hum and fans. Your voice stays untouched.", "صدای فن و وزوز ثابت را حذف می‌کند. صدای شما دست‌نخورده می‌ماند.")
+                        : root.strength == 2 ? S.t("Removes almost everything that isn't your voice.", "تقریباً هر چیزی جز صدای شما را حذف می‌کند.")
+                        : S.t("Strong noise removal that keeps your voice natural.", "حذف قوی نویز با حفظ طبیعی بودن صدای شما.");
+                    color: root.strength-note != "" ? Theme.accent-soft : Theme.text2;
+                    overflow: elide;
+                }
+            }
+            Rectangle {
+                x: 599px;
+                y: 18px;
+                width: 1px;
+                height: parent.height - 36px;
+                background: Theme.line;
+            }
+            VerticalLayout {
+                x: S.at(600px, self.width, dock.width);
+                width: 320px;
+                padding-left: 22px;
+                padding-right: 22px;
+                alignment: center;
+                Feature {
+                    text: S.t("Echo removal", "حذف اکو");
+                    icon: "M 5 12 L 5.1 12 M 9 8.5 A 5 5 0 0 1 9 15.5 M 12.8 5.8 A 9 9 0 0 1 12.8 18.2 M 16.6 3.2 A 13 13 0 0 1 16.6 20.8";
+                    on <=> root.echo-removal;
+                    toggled(v) => { root.set-echo-removal(v); }
+                }
+                Feature {
+                    text: S.t("Auto volume", "تنظیم خودکار بلندی صدا");
+                    icon: "M 4 9.5 L 4 14.5 L 7.5 14.5 L 12 18.5 L 12 5.5 L 7.5 9.5 Z M 15.5 9 A 4.2 4.2 0 0 1 15.5 15 M 18.3 6.3 A 8 8 0 0 1 18.3 17.7";
+                    on <=> root.auto-volume;
+                    toggled(v) => { root.set-auto-volume(v); }
+                }
+                Feature {
+                    text: S.t("Remove background voices", "حذف صدای اطرافیان");
+                    icon: "M 9 11 A 3.5 3.5 0 1 0 9 4 A 3.5 3.5 0 0 0 9 11 Z M 2.8 19.5 C 3.4 16.2 5.8 14.5 9 14.5 C 12.2 14.5 14.6 16.2 15.2 19.5 M 16 4.4 A 3.5 3.5 0 0 1 16 10.6 M 18 14.9 C 19.8 15.7 20.9 17.3 21.2 19.5";
+                    on <=> root.background-voices;
+                    toggled(v) => { root.set-background-voices(v); }
+                }
+            }
+        }
+
+        // ---- microphone test ----
+        if root.testing: Rectangle {
+            background: #13060AD9;
+            // Nothing behind the panel can be clicked.
+            TouchArea { }
+            Card {
+                x: (parent.width - self.width) / 2;
+                y: 150px;
+                width: 600px;
+                height: 344px;
+                background: #32151B;
+                VerticalLayout {
+                    padding: 26px;
+                    spacing: 14px;
+                    Row {
+                        height: 34px;
+                        Text {
+                            text: S.t("Microphone test", "آزمایش میکروفون");
+                            color: Theme.text;
+                            font-family: Theme.display-font;
+                            font-size: 21px;
+                            font-weight: 600;
+                            horizontal-alignment: S.start;
+                            horizontal-stretch: 1;
+                        }
+                        IconButton {
+                            label: S.t("Close", "بستن");
+                            icon: "M 6 6 L 18 18 M 18 6 L 6 18";
+                            clicked => { root.close-test(); }
+                        }
+                    }
+                    Note {
+                        text: root.test-state == 2
+                            ? S.t("Listen to both. \"After\" is what other people hear.", "هر دو را گوش کنید. «بعد» همان چیزی است که دیگران می‌شنوند.")
+                            : S.t("Talk for up to 10 seconds, with the noise you usually have around you.", "تا ۱۰ ثانیه صحبت کنید؛ با همان سروصدایی که معمولاً اطرافتان هست.");
+                    }
+                    if root.test-state == 1: Rectangle {
+                        height: 72px;
+                        border-radius: 14px;
+                        clip: true;
+                        background: Theme.well;
+                        Rectangle {
+                            x: S.at(0px, self.width, parent.width);
+                            width: parent.width * root.test-progress;
+                            background: Theme.accent.with-alpha(0.35);
+                        }
+                        Text {
+                            text: root.test-time;
+                            color: Theme.text;
+                            font-size: 18px;
+                        }
+                    }
+                    if root.test-state == 2: Row {
+                        spacing: 12px;
+                        PlayButton {
+                            text: S.t("Before", "قبل");
+                            hint: S.t("Your microphone as it is", "میکروفون شما، بدون تغییر");
+                            playing: root.playing == 1;
+                            progress: root.play-progress;
+                            clicked => { root.play(1); }
+                        }
+                        PlayButton {
+                            text: S.t("After", "بعد");
+                            hint: S.t("Cleaned by Hushwave", "پاک‌شده با هاش‌ویو");
+                            playing: root.playing == 2;
+                            progress: root.play-progress;
+                            clicked => { root.play(2); }
+                        }
+                    }
+                    Row {
+                        alignment: start;
+                        BigButton {
+                            primary: root.test-state != 2;
+                            text: root.test-state == 0 ? S.t("Start recording", "شروع ضبط")
+                                : root.test-state == 1 ? S.t("Stop", "پایان")
+                                : S.t("Record again", "ضبط دوباره");
+                            clicked => {
+                                if (root.test-state == 1) {
+                                    root.stop-recording();
+                                } else {
+                                    root.record();
+                                }
+                            }
+                        }
+                    }
+                    Rectangle {
+                        vertical-stretch: 1;
+                    }
+                    Feature {
+                        text: S.t("Listen to yourself live (use headphones)", "صدای خودتان را زنده بشنوید (با هدفون)");
+                        icon: "M 4 15 L 4 12 A 8 8 0 0 1 20 12 L 20 15 M 4 14 L 7 14 L 7 20 L 5 20 A 1 1 0 0 1 4 19 Z M 20 14 L 17 14 L 17 20 L 19 20 A 1 1 0 0 0 20 19 Z";
+                        on <=> root.listening;
+                        toggled(v) => { root.set-listening(v); }
+                    }
+                }
+            }
+        }
+    }
+
+    // ================= settings =================
+    if root.page == 1: settings := Rectangle {
+        VerticalLayout {
+            x: S.at(20px, self.width, settings.width);
+            y: 74px;
+            width: 200px;
+            height: self.preferred-height;
+            spacing: 4px;
+            Tab {
+                text: S.t("Sound", "صدا");
+                icon: "M 4 10 L 4 14 M 8 6 L 8 18 M 12 3 L 12 21 M 16 7 L 16 17 M 20 10 L 20 14";
+                selected: root.tab == 0;
+                clicked => { root.tab = 0; }
+            }
+            Tab {
+                text: S.t("Keys and mute", "کلیدها و بی‌صدا");
+                icon: "M 3 7 L 21 7 L 21 17 L 3 17 Z M 7 11 L 7.1 11 M 11 11 L 11.1 11 M 15 11 L 15.1 11 M 8 14 L 16 14";
+                selected: root.tab == 1;
+                clicked => { root.tab = 1; }
+            }
+            Tab {
+                text: S.t("Apps", "برنامه‌ها");
+                icon: "M 4 4 L 10 4 L 10 10 L 4 10 Z M 14 4 L 20 4 L 20 10 L 14 10 Z M 4 14 L 10 14 L 10 20 L 4 20 Z M 14 14 L 20 14 L 20 20 L 14 20 Z";
+                selected: root.tab == 2;
+                clicked => {
+                    root.refresh-apps();
+                    root.tab = 2;
+                }
+            }
+            Tab {
+                text: S.t("General", "عمومی");
+                icon: "M 4 7 L 20 7 M 4 17 L 20 17 M 9 4 L 9 10 M 15 14 L 15 20";
+                selected: root.tab == 3;
+                clicked => { root.tab = 3; }
+            }
+            Tab {
+                text: S.t("About", "درباره");
+                icon: "M 12 3 A 9 9 0 1 0 12 21 A 9 9 0 1 0 12 3 Z M 12 11 L 12 16 M 12 8 L 12.1 8";
+                selected: root.tab == 4;
+                clicked => { root.tab = 4; }
+            }
+        }
+        VerticalLayout {
+            x: S.at(240px, self.width, settings.width);
+            y: 74px;
+            width: 700px;
+            height: self.preferred-height;
+            spacing: 14px;
+
+            // ---- sound ----
+            if root.tab == 0: Card {
+                VerticalLayout {
+                    padding: 22px;
+                    spacing: 10px;
+                    Row {
+                        spacing: 12px;
+                        VerticalLayout {
+                            spacing: 3px;
+                            horizontal-stretch: 1;
+                            Heading {
+                                text: S.t("Microphone for other apps", "میکروفون برای برنامه‌های دیگر");
+                            }
+                            Text {
+                                text: root.needs-cable
+                                    ? S.t("None yet. Install VB-CABLE (free); Hushwave then uses it by itself.", "هنوز ندارید. VB-CABLE را رایگان نصب کنید؛ هاش‌ویو خودش از آن استفاده می‌کند.")
+                                    : root.mic-name != ""
+                                    ? S.t("In Zoom or Discord, choose: ", "در زوم یا دیسکورد این را انتخاب کنید: ") + root.mic-name
+                                    : S.t("Your voice goes to a playback device, not to other apps.", "صدای شما به یک دستگاه پخش می‌رود، نه به برنامه‌های دیگر.");
+                                color: root.needs-cable ? Theme.amber : Theme.text2;
+                                font-size: 12px;
+                                horizontal-alignment: S.start;
+                            }
+                        }
+                        if root.needs-cable: TextButton {
+                            text: S.t("Get VB-CABLE", "دریافت VB-CABLE");
+                            clicked => { root.get-cable(); }
+                        }
+                        if root.can-rename: TextButton {
+                            text: S.t("Name it \"Hushwave Mic\"", "نامش را Hushwave Mic بگذار");
+                            clicked => { root.rename-cable(); }
+                        }
+                    }
+                    Select {
+                        label: S.t("Output", "خروجی");
+                        model: root.outputs;
+                        current-index <=> root.output-index;
+                        selected(i) => { root.pick-output(i); }
+                    }
+                }
+            }
+            if root.tab == 0: Card {
+                VerticalLayout {
+                    padding: 22px;
+                    spacing: 10px;
+                    Heading {
+                        text: S.t("Voice tone", "رنگ صدا");
+                    }
+                    Choice {
+                        options: [S.t("Natural", "طبیعی"), S.t("Warm", "گرم"), S.t("Clear", "شفاف")];
+                        current <=> root.tone;
+                        selected(i) => { root.set-tone(i); }
+                    }
+                    Note {
+                        text: root.tone == 1 ? S.t("Fuller and softer, like a radio voice.", "پرتر و نرم‌تر، مثل صدای گوینده رادیو.")
+                            : root.tone == 2 ? S.t("Brighter and easier to understand.", "روشن‌تر و قابل‌فهم‌تر.")
+                            : S.t("Your voice as it is.", "صدای شما همان‌طور که هست.");
+                        font-size: 12px;
+                    }
+                }
+            }
+            if root.tab == 0: Card {
+                VerticalLayout {
+                    padding: 22px;
+                    SettingRow {
+                        title: S.t("Listen to yourself", "شنیدن صدای خودتان");
+                        subtitle: S.t("Hear your cleaned voice in your headphones while you talk. Off again after a restart.", "صدای پاک‌شده خود را هنگام صحبت در هدفون بشنوید. با اجرای دوباره خاموش می‌شود.");
+                        checked <=> root.listening;
+                        toggled(v) => { root.set-listening(v); }
+                    }
+                }
+            }
+
+            // ---- keys ----
+            if root.tab == 1: Card {
+                VerticalLayout {
+                    padding: 22px;
+                    spacing: 10px;
+                    Heading {
+                        text: S.t("Noise cancellation on or off", "روشن و خاموش کردن حذف نویز");
+                    }
+                    Row {
+                        spacing: 10px;
+                        hotkey := Field {
+                            horizontal-stretch: 1;
+                            label: S.t("Hotkey", "کلید میانبر");
+                            text <=> root.hotkey-text;
+                            placeholder: "Ctrl+Alt+H";
+                            accepted(t) => { root.apply-hotkey(t); }
+                        }
+                        TextButton {
+                            height: 36px;
+                            text: S.t("Save", "ذخیره");
+                            clicked => { root.apply-hotkey(hotkey.text); }
+                        }
+                    }
+                    if root.hotkey-message != "": Note {
+                        text: root.hotkey-message;
+                        color: root.hotkey-error ? Theme.red : Theme.good;
+                        font-size: 12px;
+                    }
+                }
+            }
+            if root.tab == 1: Card {
+                VerticalLayout {
+                    padding: 22px;
+                    spacing: 10px;
+                    Heading {
+                        text: S.t("Mute", "بی‌صدا");
+                    }
+                    Row {
+                        spacing: 10px;
+                        mute-key := Field {
+                            horizontal-stretch: 1;
+                            label: S.t("Mute key", "کلید بی‌صدا");
+                            text <=> root.mute-key-text;
+                            placeholder: "Ctrl+Alt+K";
+                            accepted(t) => { root.apply-mute-key(t); }
+                        }
+                        TextButton {
+                            height: 36px;
+                            text: S.t("Save", "ذخیره");
+                            clicked => { root.apply-mute-key(mute-key.text); }
+                        }
+                    }
+                    if root.mute-key-message != "": Note {
+                        text: root.mute-key-message;
+                        color: root.mute-key-error ? Theme.red : Theme.good;
+                        font-size: 12px;
+                    }
+                    Choice {
+                        options: [S.t("Press to mute", "با فشردن بی‌صدا شود"), S.t("Hold to talk", "نگه‌دار و صحبت کن")];
+                        current <=> root.mute-mode;
+                        selected(i) => { root.set-mute-mode(i); }
+                    }
+                    Note {
+                        text: root.mute-mode == 1
+                            ? S.t("You are muted, and heard only while you hold the key. F-keys such as F8 work alone.", "شما بی‌صدا هستید و فقط وقتی کلید را نگه دارید صدایتان شنیده می‌شود. کلیدهایی مثل F8 به‌تنهایی کار می‌کنند.")
+                            : S.t("Mutes you in every app at once. F-keys such as F8 work alone.", "صدای شما را هم‌زمان در همه برنامه‌ها قطع می‌کند. کلیدهایی مثل F8 به‌تنهایی کار می‌کنند.");
+                        font-size: 12px;
+                    }
+                }
+            }
+            if root.tab == 1: Card {
+                VerticalLayout {
+                    padding: 22px;
+                    SettingRow {
+                        title: S.t("Sign on the screen", "نشانه روی صفحه");
+                        subtitle: S.t("A small microphone at the top of the screen while you are muted.", "وقتی بی‌صدا هستید، یک میکروفون کوچک بالای صفحه دیده می‌شود.");
+                        checked <=> root.show-sign;
+                        toggled(v) => { root.set-show-sign(v); }
+                    }
+                }
+            }
+
+            // ---- apps ----
+            if root.tab == 2: Card {
+                VerticalLayout {
+                    padding: 22px;
+                    spacing: 10px;
+                    Heading {
+                        text: S.t("Noise reduction per app", "کاهش نویز برای هر برنامه");
+                    }
+                    Note {
+                        text: S.t("While one of these apps is in front, its own setting applies. Otherwise the one on the main page does.", "وقتی یکی از این برنامه‌ها جلوی صفحه باشد، تنظیم خودش اعمال می‌شود؛ وگرنه تنظیم صفحه اصلی.");
+                        font-size: 12px;
+                    }
+                    Row {
+                        spacing: 10px;
+                        Select {
+                            horizontal-stretch: 1;
+                            label: S.t("Running apps", "برنامه‌های باز");
+                            model: root.running-apps;
+                            current-index <=> root.running-app;
+                            enabled: root.running-apps.length > 1;
+                        }
+                        TextButton {
+                            height: 40px;
+                            text: S.t("Add", "افزودن");
+                            enabled: root.running-app > 0;
+                            clicked => { root.add-rule(root.running-app); }
+                        }
+                    }
+                }
+            }
+            if root.tab == 2 && root.rules.length > 0: Card {
+                VerticalLayout {
+                    padding: 22px;
+                    padding-top: 14px;
+                    padding-bottom: 14px;
+                    spacing: 6px;
+                    for rule[i] in root.rules: Row {
+                        spacing: 12px;
+                        height: 44px;
+                        Text {
+                            text: rule.name;
+                            color: Theme.text;
+                            font-size: 14px;
+                            horizontal-alignment: S.start;
+                            horizontal-stretch: 1;
+                            overflow: elide;
+                        }
+                        Choice {
+                            width: 300px;
+                            height: 36px;
+                            options: [S.t("Light", "ملایم"), S.t("Balanced", "متعادل"), S.t("Max", "حداکثر")];
+                            current: rule.strength;
+                            selected(s) => { root.set-rule(i, s); }
+                        }
+                        IconButton {
+                            label: S.t("Remove", "حذف");
+                            icon: "M 6 6 L 18 18 M 18 6 L 6 18";
+                            clicked => { root.remove-rule(i); }
+                        }
+                    }
+                }
+            }
+
+            // ---- general ----
+            if root.tab == 3: Card {
+                VerticalLayout {
+                    padding: 22px;
+                    spacing: 10px;
+                    Heading {
+                        text: S.t("Language", "زبان") + (S.fa ? "  /  Language" : "  /  زبان");
+                    }
+                    Choice {
+                        options: [S.t("As Windows", "مثل ویندوز"), "English", "فارسی"];
+                        current <=> root.language;
+                        selected(i) => { root.set-language(i); }
+                    }
+                }
+            }
+            if root.tab == 3: Card {
+                VerticalLayout {
+                    padding: 22px;
+                    spacing: 18px;
+                    SettingRow {
+                        title: S.t("Start with Windows", "اجرا هنگام روشن شدن ویندوز");
+                        subtitle: S.t("Launch Hushwave when you sign in.", "هاش‌ویو با ورود شما به ویندوز اجرا می‌شود.");
+                        checked <=> root.start-with-windows;
+                        toggled(v) => { root.set-start-with-windows(v); }
+                    }
+                    SettingRow {
+                        title: S.t("Start minimized to tray", "شروع در کنار ساعت");
+                        subtitle: S.t("When Hushwave starts with Windows, stay in the tray.", "وقتی همراه ویندوز اجرا می‌شود، پنجره باز نمی‌شود.");
+                        checked <=> root.start-minimized;
+                        toggled(v) => { root.set-start-minimized(v); }
+                    }
+                    SettingRow {
+                        title: S.t("Auto-reconnect", "اتصال دوباره خودکار");
+                        subtitle: S.t("Resume when an unplugged microphone comes back.", "وقتی میکروفون دوباره وصل شود، ادامه می‌دهد.");
+                        checked <=> root.auto-reconnect;
+                        toggled(v) => { root.set-auto-reconnect(v); }
+                    }
+                    SettingRow {
+                        title: S.t("Show statistics", "نمایش آمار");
+                        subtitle: S.t("Noise removed, latency, CPU and RAM on the main page.", "نویز حذف‌شده، تأخیر، پردازنده و حافظه در صفحه اصلی.");
+                        checked <=> root.show-stats;
+                        toggled(v) => { root.stats-toggled(v); }
+                    }
+                }
+            }
+            if root.tab == 3: Card {
+                Row {
+                    padding: 22px;
+                    padding-top: 16px;
+                    padding-bottom: 16px;
+                    spacing: 12px;
+                    Heading {
+                        text: S.t("First-start guide", "راهنمای شروع");
+                        horizontal-stretch: 1;
+                    }
+                    TextButton {
+                        text: S.t("Show again", "نمایش دوباره");
+                        clicked => { root.open-guide(); }
+                    }
+                }
+            }
+
+            // ---- about ----
+            if root.tab == 4: Card {
+                VerticalLayout {
+                    padding: 22px;
+                    spacing: 10px;
+                    Row {
+                        spacing: 12px;
+                        Heading {
+                            text: S.t("Hushwave ", "هاش‌ویو ") + root.version;
+                            horizontal-stretch: 1;
+                        }
+                        TextButton {
+                            text: S.t("Open logs", "باز کردن گزارش‌ها");
+                            clicked => { root.open-logs(); }
+                        }
+                    }
+                    Note {
+                        text: root.suppressor-text;
+                        font-size: 12px;
+                    }
+                    // Paths read from left to right in both languages.
+                    Text {
+                        text: root.config-path;
+                        color: Theme.text2;
+                        font-size: 12px;
+                        overflow: elide;
+                        horizontal-alignment: S.start;
+                    }
+                    Text {
+                        text: root.log-path;
+                        color: Theme.text2;
+                        font-size: 12px;
+                        overflow: elide;
+                        horizontal-alignment: S.start;
+                    }
+                    if root.neural: Row {
+                        alignment: start;
+                        TextButton {
+                            text: S.t("Check the model again", "بررسی دوباره مدل");
+                            clicked => { root.recheck-model(); }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // ================= first-start guide =================
+    if root.page == 2: guide := Rectangle {
+        VerticalLayout {
+            x: (guide.width - self.width) / 2;
+            y: 96px;
+            width: 620px;
+            height: guide.height - 96px - 40px;
+            spacing: 14px;
+            Row {
+                alignment: start;
+                spacing: 8px;
+                height: 8px;
+                for i in 3: Rectangle {
+                    width: i == root.step ? 44px : 20px;
+                    height: 5px;
+                    border-radius: 2.5px;
+                    background: i <= root.step ? Theme.accent : Theme.off;
+                    animate width, background { duration: 200ms; }
+                }
+            }
+            Text {
+                text: root.step == 0 ? S.t("Choose your microphone", "میکروفون خود را انتخاب کنید")
+                    : root.step == 1 ? S.t("A microphone for other apps", "یک میکروفون برای برنامه‌های دیگر")
+                    : S.t("Choose it in your app", "آن را در برنامه خود انتخاب کنید");
+                color: Theme.text;
+                font-family: Theme.display-font;
+                font-size: 30px;
+                font-weight: 600;
+                horizontal-alignment: S.start;
+            }
+
+            // step 1
+            if root.step == 0: VerticalLayout {
+                spacing: 16px;
+                alignment: start;
+                Note {
+                    text: S.t("Pick the microphone you talk into, then say something: the bar should move.", "میکروفونی را که با آن صحبت می‌کنید انتخاب کنید و چیزی بگویید؛ نوار باید حرکت کند.");
+                    font-size: 15px;
+                }
+                Select {
+                    label: S.t("Microphone", "میکروفون");
+                    model: root.devices;
+                    current-index <=> root.device-index;
+                    selected(i) => { root.pick-device(i); }
+                }
+                Rectangle {
+                    height: 14px;
+                    border-radius: 7px;
+                    background: Theme.well;
+                    clip: true;
+                    accessible-role: progress-indicator;
+                    accessible-label: S.t("Microphone level", "سطح صدای میکروفون");
+                    accessible-value: Math.round(root.mic-level * 100);
+                    Rectangle {
+                        x: S.at(0px, self.width, parent.width);
+                        width: parent.width * root.mic-level;
+                        border-radius: 7px;
+                        background: Theme.accent;
+                        animate width { duration: 80ms; }
+                    }
+                }
+            }
+
+            // step 2
+            if root.step == 1: VerticalLayout {
+                spacing: 16px;
+                alignment: start;
+                Note {
+                    text: root.needs-cable
+                        ? S.t("Other apps need a virtual microphone to receive your cleaned voice. Install VB-CABLE (free), then come back here. Hushwave finds it by itself.", "برنامه‌های دیگر برای دریافت صدای پاک‌شده شما به یک میکروفون مجازی نیاز دارند. VB-CABLE را رایگان نصب کنید و به اینجا برگردید. هاش‌ویو خودش آن را پیدا می‌کند.")
+                        : S.t("Ready. This is the microphone other apps will use:", "آماده است. برنامه‌های دیگر از این میکروفون استفاده می‌کنند:");
+                    font-size: 15px;
+                }
+                if !root.needs-cable: Card {
+                    height: 64px;
+                    Row {
+                        padding-left: 20px;
+                        padding-right: 20px;
+                        spacing: 12px;
+                        Icon {
+                            commands: "M 5 12.5 L 10 17.5 L 19.5 7";
+                            color: Theme.good;
+                        }
+                        Text {
+                            text: root.mic-name;
+                            color: Theme.text;
+                            font-size: 17px;
+                            font-weight: 600;
+                            horizontal-alignment: S.start;
+                            horizontal-stretch: 1;
+                        }
+                        if root.can-rename: TextButton {
+                            text: S.t("Name it \"Hushwave Mic\"", "نامش را Hushwave Mic بگذار");
+                            clicked => { root.rename-cable(); }
+                        }
+                    }
+                }
+                if root.needs-cable: Row {
+                    alignment: start;
+                    BigButton {
+                        text: S.t("Get VB-CABLE", "دریافت VB-CABLE");
+                        primary: true;
+                        clicked => { root.get-cable(); }
+                    }
+                }
+            }
+
+            // step 3
+            if root.step == 2: VerticalLayout {
+                spacing: 12px;
+                alignment: start;
+                Note {
+                    text: root.needs-cable
+                        ? S.t("Once the virtual microphone is installed, choose it in the app you talk with:", "بعد از نصب میکروفون مجازی، آن را در برنامه‌ای که با آن صحبت می‌کنید انتخاب کنید:")
+                        : S.t("Choose this microphone in the app you talk with: ", "این میکروفون را در برنامه‌ای که با آن صحبت می‌کنید انتخاب کنید: ") + root.mic-name;
+                    font-size: 15px;
+                }
+                for line in [
+                    { app: "Discord", way: S.t("Settings, Voice & Video, Input device", "تنظیمات، بخش Voice & Video، گزینه Input Device") },
+                    { app: "Zoom", way: S.t("Settings, Audio, Microphone", "تنظیمات، بخش Audio، گزینه Microphone") },
+                    { app: "TeamSpeak", way: S.t("Tools, Options, Capture, Capture Device", "منوی Tools، گزینه Options، بخش Capture، گزینه Capture Device") },
+                    { app: "Teams", way: S.t("Settings, Devices, Microphone", "تنظیمات، بخش Devices، گزینه Microphone") },
+                ]: Card {
+                    height: 50px;
+                    Row {
+                        padding-left: 20px;
+                        padding-right: 20px;
+                        spacing: 14px;
+                        Text {
+                            width: 90px;
+                            text: line.app;
+                            color: Theme.accent-soft;
+                            font-size: 14px;
+                            font-weight: 600;
+                            horizontal-alignment: S.start;
+                        }
+                        Text {
+                            text: line.way;
+                            color: Theme.text;
+                            font-size: 14px;
+                            horizontal-alignment: S.start;
+                            horizontal-stretch: 1;
+                        }
+                    }
+                }
+            }
+
+            Rectangle {
+                vertical-stretch: 1;
+            }
+            Row {
+                alignment: start;
+                spacing: 12px;
+                height: 42px;
+                BigButton {
+                    primary: true;
+                    text: root.step < 2 ? S.t("Next", "بعدی") : S.t("Finish", "پایان");
+                    clicked => {
+                        if (root.step < 2) {
+                            root.step += 1;
+                        } else {
+                            root.close-guide();
+                        }
+                    }
+                }
+                if root.step > 0: BigButton {
+                    text: S.t("Back", "قبلی");
+                    clicked => { root.step -= 1; }
+                }
+                if root.step == 2: BigButton {
+                    text: S.t("Test my microphone", "آزمایش میکروفون");
+                    clicked => {
+                        root.close-guide();
+                        root.open-test();
+                    }
+                }
+                if root.step == 0: BigButton {
+                    text: S.t("Skip", "رد کردن");
+                    clicked => { root.close-guide(); }
+                }
+                if root.step == 0: BigButton {
+                    text: S.fa ? "English" : "فارسی";
+                    clicked => { root.set-language(S.fa ? 1 : 2); }
+                }
+            }
+        }
+    }
+
+    // ---- header (drag area) ----
+    header := TouchArea {
+        y: 0px;
+        height: 58px;
+        width: 100%;
+        pointer-event(ev) => {
+            if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.left) {
+                root.start-drag();
+            }
+        }
+        Row {
+            padding-left: 24px;
+            padding-right: 24px;
+            padding-top: 6px;
+            spacing: 10px;
+            Logo { }
+            Text {
+                text: root.page == 1 ? S.t("Settings", "تنظیمات") : root.page == 2 ? S.t("Welcome to Hushwave", "به هاش‌ویو خوش آمدید") : S.t("Hushwave", "هاش‌ویو");
+                color: Theme.text;
+                font-family: Theme.display-font;
+                font-size: 17px;
+                font-weight: 600;
+                horizontal-alignment: S.start;
+                horizontal-stretch: 1;
+            }
+            if root.page == 0: HeaderButton {
+                text: S.t("Test microphone", "آزمایش میکروفون");
+                icon: "M 6 4 L 19 12 L 6 20 Z";
+                clicked => { root.open-test(); }
+            }
+            if root.page == 0: HeaderButton {
+                text: root.hold-to-talk
+                    ? (root.muted ? S.t("Hold key to talk", "برای صحبت کلید را نگه دارید") : S.t("Talking", "در حال صحبت"))
+                    : (root.muted ? S.t("Muted", "بی‌صدا") : S.t("Mute", "بی‌صدا کردن"));
+                alert: root.muted && !root.hold-to-talk;
+                icon: root.muted
+                    ? "M 12 3 C 10.3 3 9 4.3 9 6 L 9 11 C 9 12.7 10.3 14 12 14 C 13.7 14 15 12.7 15 11 L 15 6 C 15 4.3 13.7 3 12 3 Z M 5.5 11 C 5.5 14.6 8.4 17.5 12 17.5 C 15.6 17.5 18.5 14.6 18.5 11 M 12 17.5 L 12 21 M 4 3 L 20 21"
+                    : "M 12 3 C 10.3 3 9 4.3 9 6 L 9 11 C 9 12.7 10.3 14 12 14 C 13.7 14 15 12.7 15 11 L 15 6 C 15 4.3 13.7 3 12 3 Z M 5.5 11 C 5.5 14.6 8.4 17.5 12 17.5 C 15.6 17.5 18.5 14.6 18.5 11 M 12 17.5 L 12 21";
+                clicked => { root.toggle-mute(); }
+            }
+            if root.page != 2: IconButton {
+                label: root.page == 1 ? S.t("Back", "بازگشت") : S.t("Settings", "تنظیمات");
+                icon: root.page == 0 ? "M 4 7 L 20 7 M 4 17 L 20 17 M 9 4 L 9 10 M 15 14 L 15 20"
+                    : S.fa ? "M 5 12 L 19 12 M 13 6 L 19 12 L 13 18"
+                    : "M 19 12 L 5 12 M 11 6 L 5 12 L 11 18";
+                clicked => { root.page = root.page == 1 ? 0 : 1; }
+            }
+            IconButton {
+                label: S.t("Close to tray", "بستن به کنار ساعت");
+                icon: "M 6 6 L 18 18 M 18 6 L 6 18";
+                clicked => { root.close-to-tray(); }
+            }
+        }
+    }
+
+    // 1 px window border (the window has no system frame).
+    Rectangle {
+        border-width: 1px;
+        border-color: Theme.border;
+    }
+}
+
+export component TrayIcon inherits SystemTrayIcon {
+    in property <image> tray-image;
+    in property <string> tip;
+    in-out property <bool> nc-on;
+    in-out property <bool> mute-on;
+    in-out property <bool> light-on;
+    in-out property <bool> balanced-on;
+    in-out property <bool> max-on;
+    // Set from Rust: this component has globals of its own.
+    in property <bool> fa;
+    callback toggle-active();
+    callback toggle-mute();
+    callback set-strength(int);
+    callback open();
+    callback quit();
+
+    icon: root.tray-image;
+    tooltip: root.tip;
+    title: "Hushwave";
+    clicked => { root.open(); }
+
+    Menu {
+        MenuItem {
+            title: root.fa ? "حذف نویز" : "Noise cancellation";
+            checkable: true;
+            checked <=> root.nc-on;
+            activated => { root.toggle-active(); }
+        }
+        MenuItem {
+            title: root.fa ? "بی‌صدا" : "Mute";
+            checkable: true;
+            checked <=> root.mute-on;
+            activated => { root.toggle-mute(); }
+        }
+        Menu {
+            title: root.fa ? "کاهش نویز" : "Strength";
+            MenuItem {
+                title: root.fa ? "ملایم" : "Light";
+                checkable: true;
+                checked <=> root.light-on;
+                activated => { root.set-strength(0); }
+            }
+            MenuItem {
+                title: root.fa ? "متعادل" : "Balanced";
+                checkable: true;
+                checked <=> root.balanced-on;
+                activated => { root.set-strength(1); }
+            }
+            MenuItem {
+                title: root.fa ? "حداکثر" : "Max";
+                checkable: true;
+                checked <=> root.max-on;
+                activated => { root.set-strength(2); }
+            }
+        }
+        MenuSeparator { }
+        MenuItem {
+            title: root.fa ? "باز کردن هاش‌ویو" : "Open Hushwave";
+            activated => { root.open(); }
+        }
+        MenuItem {
+            title: root.fa ? "خروج" : "Quit";
+            activated => { root.quit(); }
+        }
+    }
+}

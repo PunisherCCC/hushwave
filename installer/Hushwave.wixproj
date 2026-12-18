@@ -1,0 +1,24 @@
+<!--
+  Hushwave MSI (WiX Toolset v5 SDK). Build with tools\build-installer.ps1,
+  which stages the files and passes these properties:
+    ProductVersion  x.y.z (from Cargo.toml)
+    StageDir        folder with hushwave.exe, hushwave-driver.exe, driver\,
+                    models\, THIRD-PARTY-NOTICES.txt
+    InstalledKB     size shown in Windows' list of apps
+    HasFullModel / HasLiteModel  1 if models\hushnet(-lite).hwnn is staged
+-->
+<Project Sdk="WixToolset.Sdk/5.0.2">
+  <PropertyGroup>
+    <OutputName>Hushwave-$(ProductVersion)-x64</OutputName>
+    <InstallerPlatform>x64</InstallerPlatform>
+    <DefineConstants>ProductVersion=$(ProductVersion);StageDir=$(StageDir);HasFullModel=$(HasFullModel);HasLiteModel=$(HasLiteModel);InstalledKB=$(InstalledKB)</DefineConstants>
+    <!-- ICE61: same-version upgrades are wanted (re-running a setup repairs). -->
+    <SuppressIces>ICE61</SuppressIces>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <SuppressPdbOutput>true</SuppressPdbOutput>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="WixToolset.UI.wixext" Version="5.0.2" />
+    <PackageReference Include="WixToolset.Util.wixext" Version="5.0.2" />
+  </ItemGroup>
+</Project>

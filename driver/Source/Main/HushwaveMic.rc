@@ -1,0 +1,42 @@
+/*++
+
+Module Name:
+
+    HushwaveMic.rc
+
+Abstract:
+
+    Version resource of the Hushwave Mic driver.
+
+--*/
+
+#include <windows.h>
+
+VS_VERSION_INFO VERSIONINFO
+FILEVERSION     1,0,0,0
+PRODUCTVERSION  1,0,0,0
+FILEFLAGSMASK   VS_FFI_FILEFLAGSMASK
+FILEFLAGS       0
+FILEOS          VOS_NT_WINDOWS32
+FILETYPE        VFT_DRV
+FILESUBTYPE     VFT2_DRV_SOUND
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904B0"
+        BEGIN
+            VALUE "CompanyName",      "Hushwave"
+            VALUE "FileDescription",  "Hushwave Mic virtual microphone driver"
+            VALUE "FileVersion",      "1.0.0.0"
+            VALUE "InternalName",     "hushwavemic.sys"
+            VALUE "LegalCopyright",   "Copyright (C) Hushwave. Portions Copyright (C) Microsoft Corporation (MS-PL)."
+            VALUE "OriginalFilename", "hushwavemic.sys"
+            VALUE "ProductName",      "Hushwave"
+            VALUE "ProductVersion",   "1.0.0.0"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x409, 1200
+    END
+END

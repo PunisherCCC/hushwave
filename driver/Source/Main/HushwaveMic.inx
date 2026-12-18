@@ -1,0 +1,142 @@
+;
+; HushwaveMic.inx
+;
+; Hushwave virtual microphone ("Hushwave Mic"): a capture-only, root-enumerated
+; virtual audio device. Audio comes from the Hushwave engine through the
+; shared ring \BaseNamedObjects\HushwaveMicRing.
+;
+; Derived from the Microsoft Simple Audio Sample (MS-PL).
+;
+; The endpoint display name "Hushwave Mic" is registered under
+; HKLM\SYSTEM\CurrentControlSet\Control\MediaCategories\{0FB0CC7E-...} by the
+; installer (hushwave-driver install), keeping this INF free of HKLM writes.
+;
+
+[Version]
+Signature   = "$Windows NT$"
+Class       = MEDIA
+Provider    = %ProviderName%
+ClassGUID   = {4d36e96c-e325-11ce-bfc1-08002be10318}
+DriverVer   = 01/01/2026, 1.0.0.0
+CatalogFile = hushwavemic.cat
+PnpLockDown = 1
+
+[SourceDisksNames]
+222="Hushwave Mic Driver Disk","",222
+
+[SourceDisksFiles]
+hushwavemic.sys=222
+
+;; Windows 10 version 2004 (build 19041) and later: the driver uses
+;; ExAllocatePool2 and KMDF 1.31, both introduced in 2004.
+[Manufacturer]
+%MfgName%=HUSHWAVE,NT$ARCH$.10.0...19041
+
+[HUSHWAVE.NT$ARCH$.10.0...19041]
+%HushwaveMic.DeviceDesc%=HUSHWAVE_MIC, ROOT\HushwaveMic
+
+[DestinationDirs]
+HUSHWAVE_MIC.CopyList=13 ; 13 = this package's DriverStore directory
+
+[HUSHWAVE_MIC.CopyList]
+hushwavemic.sys
+
+;======================================================
+; Device
+;======================================================
+[HUSHWAVE_MIC.NT]
+Include=ks.inf,wdmaudio.inf
+Needs=KS.Registration, WDMAUDIO.Registration
+CopyFiles=HUSHWAVE_MIC.CopyList
+AddReg=HUSHWAVE_MIC.AddReg
+
+[HUSHWAVE_MIC.AddReg]
+HKR,,AssociatedFilters,,"wdmaud,swmidi,redbook"
+HKR,,Driver,,hushwavemic.sys
+HKR,PowerSettings,SingleComponentMultiFxStates,3,1,0,0,0
+HKR,PowerSettings,ConservationIdleTime,3,3,0,0,0
+HKR,PowerSettings,PerformanceIdleTime,3,3,0,0,0
+HKR,PowerSettings,IdlePowerState,3,3,0,0,0
+HKR,Drivers,SubClasses,,"wave,midi,mixer"
+HKR,Drivers\wave\wdmaud.drv,Driver,,wdmaud.drv
+HKR,Drivers\midi\wdmaud.drv,Driver,,wdmaud.drv
+HKR,Drivers\mixer\wdmaud.drv,Driver,,wdmaud.drv
+HKR,Drivers\wave\wdmaud.drv,Description,,%HushwaveMic.DeviceDesc%
+HKR,Drivers\mixer\wdmaud.drv,Description,,%HushwaveMic.DeviceDesc%
+
+;======================================================
+; Interfaces (capture only)
+;======================================================
+[HUSHWAVE_MIC.NT.Interfaces]
+AddInterface=%KSCATEGORY_AUDIO%,    %KSNAME_WaveMicArray1%, HUSHWAVE.I.WaveMicArray1
+AddInterface=%KSCATEGORY_REALTIME%, %KSNAME_WaveMicArray1%, HUSHWAVE.I.WaveMicArray1
+AddInterface=%KSCATEGORY_CAPTURE%,  %KSNAME_WaveMicArray1%, HUSHWAVE.I.WaveMicArray1
+AddInterface=%KSCATEGORY_AUDIO%,    %KSNAME_TopologyMicArray1%, HUSHWAVE.I.TopologyMicArray1
+AddInterface=%KSCATEGORY_TOPOLOGY%, %KSNAME_TopologyMicArray1%, HUSHWAVE.I.TopologyMicArray1
+
+[HUSHWAVE.I.WaveMicArray1]
+AddReg=HUSHWAVE.I.WaveMicArray1.AddReg
+
+[HUSHWAVE.I.WaveMicArray1.AddReg]
+HKR,,CLSID,,%Proxy.CLSID%
+HKR,,FriendlyName,,%HushwaveMic.Wave.szPname%
+
+[HUSHWAVE.I.TopologyMicArray1]
+AddReg=HUSHWAVE.I.TopologyMicArray1.AddReg
+
+[HUSHWAVE.I.TopologyMicArray1.AddReg]
+HKR,,CLSID,,%Proxy.CLSID%
+HKR,,FriendlyName,,%HushwaveMic.Topology.szPname%
+HKR,EP\0,%PKEY_AudioEndpoint_Association%,,%KSNODETYPE_ANY%
+HKR,EP\0,%PKEY_AudioEndpoint_Supports_EventDriven_Mode%,0x00010001,0x1
+
+;======================================================
+; Service
+;======================================================
+[HUSHWAVE_MIC.NT.Services]
+AddService=HushwaveMic,0x00000002,HushwaveMic_Service_Inst
+
+[HushwaveMic_Service_Inst]
+DisplayName=%HushwaveMic.SvcDesc%
+ServiceType=1
+StartType=3
+ErrorControl=1
+ServiceBinary=%13%\hushwavemic.sys
+
+[HUSHWAVE_MIC.NT.HW]
+AddReg = AUDIOHW.AddReg
+
+[AUDIOHW.AddReg]
+HKR,,DeviceType,0x10001,0x0000001D
+HKR,,Security,,"D:P(A;;GA;;;SY)(A;;GRGWGX;;;BA)(A;;GRGWGX;;;WD)(A;;GRGWGX;;;RC)"
+
+[HUSHWAVE_MIC.NT.Wdf]
+KmdfService = HushwaveMic, HUSHWAVE_MIC_WdfSect
+
+[HUSHWAVE_MIC_WdfSect]
+KmdfLibraryVersion = $KMDFVERSION$
+
+;======================================================
+; Strings
+;======================================================
+[Strings]
+KSNAME_WaveMicArray1="WaveMicArray1"
+KSNAME_TopologyMicArray1="TopologyMicArray1"
+
+Proxy.CLSID="{17CCA71B-ECD7-11D0-B908-00A0C9223196}"
+KSCATEGORY_AUDIO="{6994AD04-93EF-11D0-A3CC-00A0C9223196}"
+KSCATEGORY_CAPTURE="{65E8773D-8F56-11D0-A3B9-00A0C9223196}"
+KSCATEGORY_REALTIME ="{EB115FFC-10C8-4964-831D-6DCB02E6F23F}"
+KSCATEGORY_TOPOLOGY = "{DDA54A40-1E4C-11D1-A050-405705C10000}"
+
+KSNODETYPE_ANY   = "{00000000-0000-0000-0000-000000000000}"
+
+PKEY_AudioEndpoint_Association               = "{1DA5D803-D492-4EDD-8C23-E0C0FFEE7F0E},2"
+PKEY_AudioEndpoint_Supports_EventDriven_Mode = "{1DA5D803-D492-4EDD-8C23-E0C0FFEE7F0E},7"
+
+ProviderName = "Hushwave"
+MfgName      = "Hushwave"
+HushwaveMic.DeviceDesc="Hushwave Mic"
+HushwaveMic.SvcDesc="Hushwave virtual microphone driver"
+HushwaveMic.Wave.szPname="Hushwave Mic"
+HushwaveMic.Topology.szPname="Hushwave Mic Topology"

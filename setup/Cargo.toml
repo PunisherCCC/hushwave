@@ -1,0 +1,44 @@
+[package]
+name = "hushwave-setup"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "Hushwave installer and uninstaller: themed window around the MSI"
+
+[lib]
+name = "hushwave_setup"
+path = "src/lib.rs"
+
+# The executables ask for administrator rights in their manifest, so their
+# (empty) test harnesses must not run.
+[[bin]]
+name = "hushwave-setup"
+path = "src/bin/hushwave-setup.rs"
+test = false
+
+[[bin]]
+name = "hushwave-uninstall"
+path = "src/bin/hushwave-uninstall.rs"
+test = false
+
+[dependencies]
+hushwave-engine = { path = "../engine" }
+slint = { version = "1.19", default-features = false, features = ["std", "backend-winit", "renderer-software", "compat-1-2", "unstable-winit-030"] }
+
+[target.'cfg(windows)'.dependencies.windows]
+version = "0.58"
+features = [
+    "Win32_Foundation",
+    "Win32_Globalization",
+    "Win32_Security",
+    "Win32_Storage_FileSystem",
+    "Win32_System_ApplicationInstallationAndServicing",
+    "Win32_System_Com",
+    "Win32_System_Registry",
+    "Win32_System_SystemInformation",
+    "Win32_System_Threading",
+    "Win32_UI_Shell",
+    "Win32_UI_Shell_Common",
+    "Win32_UI_WindowsAndMessaging",
+]

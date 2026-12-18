@@ -1,0 +1,37 @@
+<Project>
+  <!--
+    The WDK NuGet package's WindowsDriver.x64.props only adds the x86 tool
+    folder to ExecutablePath, but the package ships stampinf.exe, drvcat.exe,
+    apivalidator.exe etc. only in its x64 and ARM64 folders. Add the folder
+    that matches the build machine so those tools are found.
+  -->
+  <PropertyGroup Condition="'$(WDK_NuGet)' == 'true'">
+    <_HushwaveWdkHostBin Condition="'$(PROCESSOR_ARCHITECTURE)' == 'ARM64'">$(WDKBinRoot)\arm64</_HushwaveWdkHostBin>
+    <_HushwaveWdkHostBin Condition="'$(_HushwaveWdkHostBin)' == ''">$(WDKBinRoot)\x64</_HushwaveWdkHostBin>
+    <ExecutablePath>$(_HushwaveWdkHostBin);$(ExecutablePath)</ExecutablePath>
+  </PropertyGroup>
+
+  <!--
+    stampinf writes today's LOCAL date into DriverVer, but Inf2Cat rejects a
+    DriverVer later than today's UTC date ("22.9.7: postdated DriverVer").
+    East of UTC that fails every build between local and UTC midnight, so
+    stamp the UTC date (built from numbers: a culture's date separator
+    must not leak into the INF).
+  -->
+  <ItemDefinitionGroup>
+    <Inf>
+      <DateStamp Condition="'%(Inf.DateStamp)' == '' or '%(Inf.DateStamp)' == '*'">$([System.DateTime]::UtcNow.Month.ToString('00'))/$([System.DateTime]::UtcNow.Day.ToString('00'))/$([System.DateTime]::UtcNow.Year)</DateStamp>
+    </Inf>
+  </ItemDefinitionGroup>
+
+  <!--
+    Keep the build machine's folders out of hushwavemic.sys: the linker writes
+    the full path of the .pdb into it, and that path contains the user name.
+    /PDBALTPATH:%_PDB% stores only the file name.
+  -->
+  <ItemDefinitionGroup>
+    <Link>
+      <AdditionalOptions>/PDBALTPATH:%_PDB% %(AdditionalOptions)</AdditionalOptions>
+    </Link>
+  </ItemDefinitionGroup>
+</Project>

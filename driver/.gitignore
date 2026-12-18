@@ -1,0 +1,7 @@
+packages/
+.tools/
+x64/
+ARM64/
+out/
+*.user
+test/test_hushring

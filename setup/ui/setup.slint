@@ -1,0 +1,374 @@
+// The installer's window. Theme and controls are the app's.
+
+import { Palette } from "std-widgets.slint";
+import { Theme, S, Row, IconButton, SettingRow, TextButton, BigButton } from "../../app/ui/controls.slint";
+
+export { S }
+
+// One step of the flow; slides in softly when it appears.
+component Page inherits Rectangle {
+    in property <string> heading;
+    in property <string> body;
+    property <bool> shown;
+    width: 100%;
+    height: 100%;
+    opacity: root.shown ? 1 : 0;
+    animate opacity { duration: 260ms; easing: ease-out; }
+    init => { root.shown = true; }
+    VerticalLayout {
+        y: root.shown ? 0px : 10px;
+        animate y { duration: 260ms; easing: ease-out; }
+        height: 100%;
+        spacing: 8px;
+        Text {
+            text: root.heading;
+            color: Theme.text;
+            font-family: Theme.display-font;
+            font-size: 28px;
+            font-weight: 600;
+            horizontal-alignment: S.start;
+        }
+        if root.body != "": Text {
+            text: root.body;
+            color: Theme.text2;
+            font-size: 14px;
+            wrap: word-wrap;
+            horizontal-alignment: S.start;
+        }
+        @children
+    }
+}
+
+component Spacer inherits Rectangle {
+    vertical-stretch: 1;
+}
+
+export component SetupWindow inherits Window {
+    in property <image> app-icon;
+    // 0 welcome, 1 options, 2 working, 3 done, 4 failed, 5 already installed,
+    // 6 remove?, 7 removed
+    in-out property <int> page;
+    in property <string> version;
+    // The wave across the top; the marks around its dial show the progress.
+    in property <image> wave;
+    out property <length> wave-height: 280px;
+    in property <bool> finished;
+    in-out property <bool> removing;
+    // Welcome and "already installed".
+    in property <string> install-label: "Install";
+    in property <string> installed-text;
+    // Options.
+    in-out property <string> folder;
+    in-out property <bool> desktop-shortcut: true;
+    in-out property <bool> start-with-windows: true;
+    // Working.
+    in property <float> progress;
+    in property <string> status;
+    // Done and failed.
+    in property <string> done-text;
+    in property <bool> offer-cable;
+    in property <string> error-text;
+
+    callback install();
+    callback uninstall();
+    callback pick-folder();
+    callback open-app();
+    callback get-cable();
+    callback open-log();
+    callback leave();
+    callback start-drag();
+    callback switch-language();
+
+    title: "Hushwave Setup";
+    icon: root.app-icon;
+    no-frame: true;
+    width: 760px;
+    height: 544px;
+    background: Theme.window;
+    default-font-size: 13px;
+    init => {
+        Palette.color-scheme = ColorScheme.dark;
+    }
+
+    // Drag the window anywhere above the content.
+    TouchArea {
+        y: 0px;
+        height: 280px;
+        pointer-event(ev) => {
+            if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.left) {
+                root.start-drag();
+            }
+        }
+    }
+
+    // ---- wave, with the logo, the percentage or a check mark in its dial ----
+    Image {
+        y: 0px;
+        width: 100%;
+        height: root.wave-height;
+        source: root.wave;
+        image-fit: fill;
+    }
+    Rectangle {
+        x: (root.width - self.width) / 2;
+        y: 150px - self.height / 2;
+        width: 120px;
+        height: 120px;
+        if root.page == 2 && !root.finished: Text {
+            text: Math.round(root.progress * 100) + "%";
+            color: Theme.text;
+            font-family: Theme.display-font;
+            font-size: 32px;
+            font-weight: 300;
+            accessible-role: progress-indicator;
+            accessible-label: root.status;
+            accessible-value: Math.round(root.progress * 100);
+        }
+        if root.page != 2 || root.finished: Path {
+            width: 58px;
+            height: 58px;
+            viewbox-width: 24;
+            viewbox-height: 24;
+            commands: root.finished && !root.removing
+                ? "M 5 12.5 L 10 17.5 L 19.5 7"
+                : "M 3 12 C 6 3 9 3 12 12 C 15 21 18 21 21 12";
+            stroke: root.removing ? Theme.text2 : #FFD8C4;
+            stroke-width: 4.5px;
+            stroke-line-cap: round;
+            stroke-line-join: round;
+            fill: transparent;
+        }
+    }
+
+    // ---- close ----
+    if root.page != 2: IconButton {
+        x: root.width - self.width - 12px;
+        y: 12px;
+        label: "Close";
+        icon: "M 6 6 L 18 18 M 18 6 L 6 18";
+        clicked => { root.leave(); }
+    }
+
+    // ---- language ----
+    if root.page != 2 && root.page != 3 && root.page != 7: TextButton {
+        x: 16px;
+        y: 14px;
+        width: self.min-width;
+        text: S.fa ? "English" : "فارسی";
+        clicked => { root.switch-language(); }
+    }
+
+    // ---- content ----
+    Rectangle {
+        x: 40px;
+        y: 290px;
+        width: root.width - 80px;
+        height: root.height - 290px - 32px;
+
+        if root.page == 0: Page {
+            heading: S.t("Install Hushwave", "نصب هاش‌ویو");
+            body: S.t("Removes noise, echo and other voices from your microphone. Version ", "نویز، اکو و صدای اطرافیان را از میکروفون شما حذف می‌کند. نسخه ") + root.version + ".";
+            Spacer { }
+            Row {
+                spacing: 12px;
+                alignment: start;
+                BigButton {
+                    text: root.install-label;
+                    primary: true;
+                    clicked => { root.install(); }
+                }
+                BigButton {
+                    text: S.t("Options", "گزینه‌ها");
+                    clicked => { root.page = 1; }
+                }
+            }
+        }
+
+        if root.page == 1: Page {
+            heading: S.t("Options", "گزینه‌ها");
+            Rectangle {
+                height: 6px;
+            }
+            Row {
+                spacing: 12px;
+                VerticalLayout {
+                    alignment: center;
+                    spacing: 2px;
+                    horizontal-stretch: 1;
+                    Text {
+                        text: S.t("Folder", "پوشه");
+                        color: Theme.text;
+                        font-size: 14px;
+                        horizontal-alignment: S.start;
+                    }
+                    Text {
+                        text: root.folder;
+                        horizontal-alignment: S.start;
+                        color: Theme.text2;
+                        font-size: 12px;
+                        overflow: elide;
+                    }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    TextButton {
+                        text: S.t("Change", "تغییر");
+                        clicked => { root.pick-folder(); }
+                    }
+                }
+            }
+            Rectangle {
+                height: 4px;
+            }
+            Row {
+                spacing: 48px;
+                SettingRow {
+                    horizontal-stretch: 1;
+                    title: S.t("Desktop shortcut", "میان‌بر روی دسکتاپ");
+                    subtitle: S.t("For everyone on this PC.", "برای همه کاربران این کامپیوتر.");
+                    checked <=> root.desktop-shortcut;
+                }
+                SettingRow {
+                    horizontal-stretch: 1;
+                    title: S.t("Start with Windows", "اجرا همراه ویندوز");
+                    subtitle: S.t("Opens when you sign in.", "با ورود شما باز می‌شود.");
+                    checked <=> root.start-with-windows;
+                }
+            }
+            Spacer { }
+            Row {
+                spacing: 12px;
+                alignment: start;
+                BigButton {
+                    text: root.install-label;
+                    primary: true;
+                    clicked => { root.install(); }
+                }
+                BigButton {
+                    text: S.t("Back", "قبلی");
+                    clicked => { root.page = 0; }
+                }
+            }
+        }
+
+        if root.page == 2: Page {
+            heading: root.removing ? S.t("Removing Hushwave", "در حال حذف هاش‌ویو") : S.t("Installing Hushwave", "در حال نصب هاش‌ویو");
+            body: root.status;
+            Spacer { }
+        }
+
+        if root.page == 3: Page {
+            heading: S.t("Hushwave is installed", "هاش‌ویو نصب شد");
+            body: root.done-text;
+            Spacer { }
+            Row {
+                spacing: 12px;
+                alignment: start;
+                BigButton {
+                    text: S.t("Open Hushwave", "باز کردن هاش‌ویو");
+                    primary: true;
+                    clicked => { root.open-app(); }
+                }
+                if root.offer-cable: BigButton {
+                    text: S.t("Get VB-CABLE", "دریافت VB-CABLE");
+                    clicked => { root.get-cable(); }
+                }
+                BigButton {
+                    text: S.t("Close", "بستن");
+                    clicked => { root.leave(); }
+                }
+            }
+        }
+
+        if root.page == 4: Page {
+            heading: root.removing ? S.t("Hushwave was not removed", "هاش‌ویو حذف نشد") : S.t("Hushwave was not installed", "هاش‌ویو نصب نشد");
+            body: root.error-text;
+            Spacer { }
+            Row {
+                spacing: 12px;
+                alignment: start;
+                BigButton {
+                    text: S.t("Try again", "تلاش دوباره");
+                    primary: true;
+                    clicked => {
+                        if (root.removing) {
+                            root.uninstall();
+                        } else {
+                            root.install();
+                        }
+                    }
+                }
+                if !root.removing: BigButton {
+                    text: S.t("Options", "گزینه‌ها");
+                    clicked => { root.page = 1; }
+                }
+                BigButton {
+                    text: S.t("Open the log", "باز کردن گزارش");
+                    clicked => { root.open-log(); }
+                }
+                BigButton {
+                    text: S.t("Close", "بستن");
+                    clicked => { root.leave(); }
+                }
+            }
+        }
+
+        if root.page == 5: Page {
+            heading: S.t("Hushwave is already installed", "هاش‌ویو از قبل نصب است");
+            body: root.installed-text;
+            Spacer { }
+            Row {
+                spacing: 12px;
+                alignment: start;
+                BigButton {
+                    text: root.install-label;
+                    primary: true;
+                    clicked => { root.install(); }
+                }
+                BigButton {
+                    text: S.t("Uninstall", "حذف");
+                    clicked => { root.page = 6; }
+                }
+            }
+        }
+
+        if root.page == 6: Page {
+            heading: S.t("Uninstall Hushwave?", "هاش‌ویو حذف شود؟");
+            body: S.t("This removes the app and its microphone. Your settings stay on this PC in case you come back.", "برنامه و میکروفون آن حذف می‌شود. تنظیمات شما روی این کامپیوتر می‌ماند تا اگر برگشتید از آن استفاده شود.");
+            Spacer { }
+            Row {
+                spacing: 12px;
+                alignment: start;
+                BigButton {
+                    text: S.t("Uninstall", "حذف");
+                    primary: true;
+                    clicked => { root.uninstall(); }
+                }
+                BigButton {
+                    text: S.t("Keep Hushwave", "نگه داشتن هاش‌ویو");
+                    clicked => { root.leave(); }
+                }
+            }
+        }
+
+        if root.page == 7: Page {
+            heading: S.t("Hushwave is removed", "هاش‌ویو حذف شد");
+            body: root.done-text;
+            Spacer { }
+            Row {
+                alignment: start;
+                BigButton {
+                    text: S.t("Close", "بستن");
+                    primary: true;
+                    clicked => { root.leave(); }
+                }
+            }
+        }
+    }
+
+    // 1 px window border (the window has no system frame).
+    Rectangle {
+        border-width: 1px;
+        border-color: Theme.border;
+    }
+}

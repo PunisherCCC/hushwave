@@ -1,0 +1,21 @@
+[package]
+name = "hushwave-model"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "HushNet neural noise suppression: from-scratch inference with runtime-selected SIMD kernels"
+
+[lib]
+name = "hushwave_model"
+path = "src/lib.rs"
+
+[[bin]]
+name = "hushnet-parity"
+path = "src/bin/hushnet-parity.rs"
+
+[[bin]]
+name = "hushnet-bench"
+path = "src/bin/hushnet-bench.rs"
+
+[dependencies]

@@ -1,0 +1,39 @@
+[package]
+name = "hushwave-app"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "Hushwave desktop app: Slint UI, tray icon, settings, hotkey, engine supervision"
+
+[[bin]]
+name = "hushwave"
+path = "src/main.rs"
+
+[dependencies]
+hushwave-engine = { path = "../engine" }
+log = "0.4"
+serde = { version = "1", features = ["derive"] }
+toml = "1"
+slint = { version = "1.19", default-features = false, features = ["std", "backend-winit", "renderer-software", "compat-1-2", "system-tray", "unstable-winit-030"] }
+
+[target.'cfg(windows)'.dependencies.windows]
+version = "0.58"
+features = [
+    "Win32_Foundation",
+    "Win32_Globalization",
+    "Win32_Graphics_Gdi",
+    "Win32_Security",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Diagnostics_Debug",
+    "Win32_System_IO",
+    "Win32_System_Kernel",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Registry",
+    "Win32_System_SystemInformation",
+    "Win32_System_Threading",
+    "Win32_UI_HiDpi",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+]

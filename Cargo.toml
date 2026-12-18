@@ -1,0 +1,22 @@
+[workspace]
+resolver = "2"
+members = ["engine", "model", "app", "setup"]
+
+[workspace.package]
+version = "0.2.0"
+edition = "2021"
+license = "MIT"
+rust-version = "1.80"
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+debug = false
+# Keep unwinding so a fault in a worker thread can be caught, reported, and
+# turned into silence instead of taking down the whole process.
+panic = "unwind"
+
+[profile.bench-profile]
+inherits = "release"
+debug = true

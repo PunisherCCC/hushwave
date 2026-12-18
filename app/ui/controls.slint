@@ -1,0 +1,454 @@
+// Theme and controls shared by the app and the installer.
+//
+// "Ember": wine-dark surfaces, one orange accent. The glowing wave is drawn in
+// Rust (`src/visual.rs`), whose background continues `Theme.window`.
+
+export global Theme {
+    out property <brush> window: @linear-gradient(180deg, #220B12 0%, #13060A 100%);
+    out property <color> card: #2C1117;
+    out property <color> well: #3A2024;
+    out property <color> hover: #482A2D;
+    out property <color> border: #4A2A2E;
+    out property <color> line: #40232A;
+    out property <color> text: #FBE9E1;
+    out property <color> text2: #C9A296;
+    out property <color> muted: #8E6C66;
+    out property <color> accent: #FF6D33;
+    out property <color> accent-hover: #FF8351;
+    out property <color> accent-down: #E2571F;
+    out property <color> accent-soft: #FFB08C;
+    // Text and marks on the accent.
+    out property <color> on-accent: #2A0B05;
+    out property <color> knob: #FFF1EA;
+    out property <color> off: #5C4044;
+    out property <color> good: #7BE0A8;
+    out property <color> amber: #FFC266;
+    out property <color> red: #FF7A7A;
+    out property <duration> anim: 150ms;
+    out property <string> display-font: "Segoe UI Variable Display";
+}
+
+// Language: English, or Persian laid out from right to left.
+export global S {
+    in property <bool> fa;
+    out property <TextHorizontalAlignment> start: root.fa ? right : left;
+    out property <TextHorizontalAlignment> end: root.fa ? left : right;
+    pure public function t(english: string, persian: string) -> string {
+        return root.fa ? persian : english;
+    }
+    // Position of something `x` from the start edge of something wider.
+    pure public function at(x: length, width: length, outer: length) -> length {
+        return root.fa ? outer - x - width : x;
+    }
+}
+
+// A row that runs from right to left in Persian. Give one child a
+// `horizontal-stretch`.
+export component Row inherits FlexboxLayout {
+    flex-direction: S.fa ? row-reverse : row;
+    flex-wrap: no-wrap;
+    alignment: stretch;
+    cross-axis-alignment: center;
+}
+
+export component Icon inherits Path {
+    in property <color> color: Theme.text2;
+    width: 18px;
+    height: 18px;
+    viewbox-width: 24;
+    viewbox-height: 24;
+    stroke: root.color;
+    stroke-width: 1.6px;
+    stroke-line-cap: round;
+    stroke-line-join: round;
+    fill: transparent;
+}
+
+export component IconButton inherits Rectangle {
+    in property <string> icon;
+    in property <bool> active;
+    in property <string> label;
+    callback clicked;
+    width: 34px;
+    height: 34px;
+    border-radius: 9px;
+    background: ta.has-hover ? Theme.hover : transparent;
+    animate background { duration: Theme.anim; }
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-action-default => { root.clicked(); }
+    Icon {
+        commands: root.icon;
+        color: root.active ? Theme.accent : Theme.text;
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component Toggle inherits Rectangle {
+    in-out property <bool> checked;
+    in property <bool> enabled: true;
+    in property <string> label;
+    callback toggled(bool);
+    function flip() {
+        root.checked = !root.checked;
+        root.toggled(root.checked);
+    }
+    width: 40px;
+    height: 23px;
+    border-radius: self.height / 2;
+    background: root.checked && root.enabled ? Theme.accent : Theme.off;
+    animate background { duration: Theme.anim; }
+    accessible-role: switch;
+    accessible-label: root.label;
+    accessible-checkable: true;
+    accessible-checked: root.checked;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { root.flip(); }
+    Rectangle {
+        y: 3px;
+        x: root.checked ? parent.width - self.width - 3px : 3px;
+        animate x { duration: Theme.anim; easing: ease-in-out; }
+        width: parent.height - 6px;
+        height: self.width;
+        border-radius: self.width / 2;
+        background: root.checked ? Theme.knob : Theme.text2;
+        animate background { duration: Theme.anim; }
+    }
+    ta := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { root.flip(); }
+    }
+}
+
+export component Card inherits Rectangle {
+    background: Theme.card;
+    border-radius: 16px;
+}
+
+export component Logo inherits Rectangle {
+    width: 28px;
+    height: 28px;
+    border-radius: 9px;
+    background: Theme.accent;
+    Path {
+        width: 19px;
+        height: 19px;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        commands: "M 3 12 C 6 3 9 3 12 12 C 15 21 18 21 21 12";
+        stroke: Theme.on-accent;
+        stroke-width: 2.4px;
+        stroke-line-cap: round;
+        fill: transparent;
+    }
+}
+
+export component SettingRow inherits Row {
+    in property <string> title;
+    in property <string> subtitle;
+    in-out property <bool> checked;
+    callback toggled(bool);
+    spacing: 12px;
+    VerticalLayout {
+        spacing: 2px;
+        horizontal-stretch: 1;
+        Text {
+            text: root.title;
+            color: Theme.text;
+            font-size: 14px;
+            horizontal-alignment: S.start;
+        }
+        Text {
+            text: root.subtitle;
+            color: Theme.text2;
+            font-size: 12px;
+            horizontal-alignment: S.start;
+        }
+    }
+    Toggle {
+        label: root.title;
+        checked <=> root.checked;
+        toggled(v) => { root.toggled(v); }
+    }
+}
+
+export component Segment inherits Rectangle {
+    in property <string> text;
+    in property <bool> selected;
+    callback clicked;
+    horizontal-stretch: 1;
+    border-radius: 9px;
+    background: root.selected ? Theme.accent : (ta.has-hover ? Theme.hover : transparent);
+    animate background { duration: Theme.anim; }
+    accessible-role: radio-button;
+    accessible-label: root.text;
+    accessible-checkable: true;
+    accessible-checked: root.selected;
+    accessible-action-default => { root.clicked(); }
+    Text {
+        text: root.text;
+        color: root.selected ? Theme.on-accent : Theme.text2;
+        font-size: 14px;
+        font-weight: root.selected ? 600 : 400;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+// A few choices side by side.
+export component Choice inherits Rectangle {
+    in property <[string]> options;
+    in-out property <int> current;
+    callback selected(int);
+    height: 40px;
+    border-radius: 12px;
+    background: Theme.well;
+    for name[i] in root.options: Segment {
+        property <length> step: (root.width - 8px) / root.options.length;
+        x: 4px + S.at(i * self.step, self.step, root.width - 8px);
+        y: 4px;
+        width: self.step;
+        height: root.height - 8px;
+        text: name;
+        selected: i == root.current;
+        clicked => {
+            root.current = i;
+            root.selected(i);
+        }
+    }
+}
+
+// Large button; `primary` is the one the user most likely wants.
+export component BigButton inherits Rectangle {
+    in property <string> text;
+    in property <bool> primary;
+    in property <bool> enabled: true;
+    callback clicked;
+    height: 42px;
+    min-width: label.preferred-width + 48px;
+    border-radius: 12px;
+    background: !root.enabled ? Theme.well
+        : root.primary
+        ? (ta.pressed ? Theme.accent-down : ta.has-hover ? Theme.accent-hover : Theme.accent)
+        : (ta.has-hover ? Theme.hover : Theme.well);
+    animate background { duration: Theme.anim; }
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { root.clicked(); }
+    forward-focus: fs;
+    // Keyboard focus ring.
+    if fs.has-focus: Rectangle {
+        x: -4px;
+        y: -4px;
+        width: parent.width + 8px;
+        height: parent.height + 8px;
+        border-radius: 16px;
+        border-width: 1.5px;
+        border-color: Theme.accent-soft;
+    }
+    label := Text {
+        text: root.text;
+        color: !root.enabled ? Theme.muted : root.primary ? Theme.on-accent : Theme.text;
+        font-size: 14px;
+        font-weight: root.primary ? 600 : 400;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    fs := FocusScope {
+        enabled: root.enabled;
+        key-pressed(e) => {
+            if (e.text == Key.Return || e.text == " ") {
+                root.clicked();
+                return accept;
+            }
+            reject
+        }
+    }
+    ta := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component TextButton inherits Rectangle {
+    in property <string> text;
+    in property <bool> enabled: true;
+    callback clicked;
+    height: 32px;
+    min-width: label.preferred-width + 28px;
+    border-radius: 9px;
+    background: ta.has-hover && root.enabled ? Theme.hover : Theme.well;
+    animate background { duration: Theme.anim; }
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { root.clicked(); }
+    label := Text {
+        text: root.text;
+        color: root.enabled ? Theme.text : Theme.muted;
+        font-size: 13px;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    ta := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+// Drop-down list. The arrow keys change the choice while it has the focus.
+export component Select inherits Rectangle {
+    in property <[string]> model;
+    in-out property <int> current-index;
+    in property <bool> enabled: true;
+    in property <string> label;
+    // Open above the control (near the bottom of the window).
+    in property <bool> upwards;
+    callback selected(int);
+    function choose(index: int) {
+        if (index >= 0 && index < root.model.length && index != root.current-index) {
+            root.current-index = index;
+            root.selected(index);
+        }
+    }
+    height: 40px;
+    border-radius: 11px;
+    background: ta.has-hover && root.enabled ? Theme.hover : Theme.well;
+    border-width: fs.has-focus ? 1px : 0px;
+    border-color: Theme.accent;
+    animate background { duration: Theme.anim; }
+    accessible-role: combobox;
+    accessible-label: root.label;
+    accessible-value: root.model[root.current-index];
+    accessible-enabled: root.enabled;
+    accessible-action-default => { list.show(); }
+    Text {
+        x: S.at(14px, self.width, root.width);
+        width: root.width - 50px;
+        text: root.model[root.current-index];
+        color: root.enabled ? Theme.text : Theme.muted;
+        font-size: 14px;
+        horizontal-alignment: S.start;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+    Icon {
+        x: S.at(root.width - 28px, self.width, root.width);
+        width: 15px;
+        height: 15px;
+        commands: "M 6 9.5 L 12 15.5 L 18 9.5";
+    }
+    fs := FocusScope {
+        enabled: root.enabled;
+        key-pressed(e) => {
+            if (e.text == Key.DownArrow) {
+                root.choose(root.current-index + 1);
+                return accept;
+            }
+            if (e.text == Key.UpArrow) {
+                root.choose(root.current-index - 1);
+                return accept;
+            }
+            if (e.text == Key.Return || e.text == " ") {
+                list.show();
+                return accept;
+            }
+            reject
+        }
+    }
+    ta := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { list.show(); }
+    }
+    list := PopupWindow {
+        property <length> entry: 36px;
+        x: 0px;
+        y: root.upwards ? -self.height - 6px : root.height + 6px;
+        width: root.width;
+        height: min(root.model.length * self.entry + 12px, 6 * self.entry + 12px);
+        Rectangle {
+            background: #3A1C22;
+            border-radius: 12px;
+            border-width: 1px;
+            border-color: #5A343A;
+            Flickable {
+                x: 6px;
+                y: 6px;
+                width: parent.width - 12px;
+                height: parent.height - 12px;
+                content-height: root.model.length * list.entry;
+                VerticalLayout {
+                    for name[i] in root.model: Rectangle {
+                        height: list.entry;
+                        border-radius: 8px;
+                        background: item.has-hover ? #512C31 : transparent;
+                        accessible-role: list-item;
+                        accessible-label: name;
+                        HorizontalLayout {
+                            padding-left: 10px;
+                            padding-right: 10px;
+                            Text {
+                                text: name;
+                                color: i == root.current-index ? Theme.accent-soft : Theme.text;
+                                font-size: 14px;
+                                font-weight: i == root.current-index ? 600 : 400;
+                                horizontal-alignment: S.start;
+                                vertical-alignment: center;
+                                overflow: elide;
+                            }
+                        }
+                        item := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { root.choose(i); }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// One line of text to edit.
+export component Field inherits Rectangle {
+    in-out property <string> text <=> input.text;
+    in property <string> placeholder;
+    in property <string> label;
+    callback accepted(string);
+    height: 36px;
+    border-radius: 10px;
+    background: Theme.well;
+    border-width: input.has-focus ? 1px : 0px;
+    border-color: Theme.accent;
+    if input.text == "": Text {
+        x: 12px;
+        text: root.placeholder;
+        color: Theme.muted;
+        font-size: 14px;
+    }
+    input := TextInput {
+        x: 12px;
+        width: parent.width - 24px;
+        height: parent.height;
+        vertical-alignment: center;
+        color: Theme.text;
+        font-size: 14px;
+        single-line: true;
+        selection-background-color: Theme.accent;
+        selection-foreground-color: Theme.on-accent;
+        accessible-role: text-input;
+        accessible-label: root.label;
+        accepted => { root.accepted(self.text); }
+    }
+}
